@@ -57,7 +57,7 @@ class EntityReadService implements CachedEntityResolverInterface {
         $cachedData = $this->cacheCoordinator->getSecondLevelCacheData($class, $id);
         if ($cachedData !== null) {
             $entity = $this->hydrator->hydrate($class, $cachedData, null, $with);
-            $this->unitOfWorkRegistry->active()->registerManaged($entity, $cachedData);
+            $this->unitOfWorkRegistry->active()->ensureLoaded($entity, $cachedData);
 
             return $entity;
         }
@@ -86,7 +86,7 @@ class EntityReadService implements CachedEntityResolverInterface {
         $this->cacheCoordinator->setSecondLevelCacheData($class, $id, $rawData);
 
         $entity = $this->hydrator->hydrate($class, $rawData, null, $with);
-        $this->unitOfWorkRegistry->active()->registerManaged($entity, $rawData);
+        $this->unitOfWorkRegistry->active()->ensureLoaded($entity, $rawData);
 
         return $entity;
     }
@@ -117,7 +117,7 @@ class EntityReadService implements CachedEntityResolverInterface {
         $entities = [];
         foreach ($rawResults as $rawData) {
             $entity = $this->hydrator->hydrate($class, $rawData, null, $with);
-            $this->unitOfWorkRegistry->active()->registerManaged($entity, $rawData);
+            $this->unitOfWorkRegistry->active()->ensureLoaded($entity, $rawData);
             $entities[] = $entity;
         }
 
@@ -171,7 +171,7 @@ class EntityReadService implements CachedEntityResolverInterface {
         }
 
         $entity = $this->hydrator->hydrate($class, $cachedData);
-        $this->unitOfWorkRegistry->active()->registerManaged($entity, $cachedData);
+        $this->unitOfWorkRegistry->active()->ensureLoaded($entity, $cachedData);
 
         return $entity;
     }
@@ -199,7 +199,7 @@ class EntityReadService implements CachedEntityResolverInterface {
 
             foreach ($cachedRows as $index => $cachedData) {
                 $entity = $this->hydrator->hydrate($class, $cachedData);
-                $this->unitOfWorkRegistry->active()->registerManaged($entity, $cachedData);
+                $this->unitOfWorkRegistry->active()->ensureLoaded($entity, $cachedData);
                 $entities[$index] = $entity;
             }
         }

@@ -5,6 +5,7 @@ namespace Articulate\Modules\EntityManager;
 use Articulate\Connection;
 use Articulate\Exceptions\OptimisticLockException;
 use Articulate\Schema\EntityMetadata;
+use Articulate\Utils\TableReferenceQuoter;
 
 /**
  * Bump and check come only from the acting entity's own metadata. The in-memory
@@ -42,7 +43,7 @@ final class VersionedRowWrite {
         }
 
         $statement = $this->connection->executeQuery(
-            sprintf('UPDATE %s SET %s WHERE %s', $tableName, implode(', ', $setParts), $whereClause),
+            sprintf('UPDATE %s SET %s WHERE %s', TableReferenceQuoter::quote($tableName, $this->connection->getDriverName()), implode(', ', $setParts), $whereClause),
             array_merge($setValues, $whereValues)
         );
 

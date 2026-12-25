@@ -3,6 +3,7 @@
 namespace Articulate\Modules\QueryBuilder;
 
 use Articulate\Schema\EntityMetadataRegistry;
+use Articulate\Utils\TableReferenceQuoter;
 use InvalidArgumentException;
 
 class SqlCompiler {
@@ -10,8 +11,10 @@ class SqlCompiler {
 
     private ?string $entityClass = null;
 
-    public function __construct(?EntityMetadataRegistry $metadataRegistry = null)
-    {
+    public function __construct(
+        ?EntityMetadataRegistry $metadataRegistry = null,
+        private readonly string $driverName = '',
+    ) {
         $this->metadataRegistry = $metadataRegistry;
     }
 
@@ -40,6 +43,7 @@ class SqlCompiler {
             return [$rawSql, $rawParams];
         }
 
+        $from = TableReferenceQuoter::quote($from, $this->driverName);
         $selectClause = $distinct ? 'SELECT DISTINCT ' : 'SELECT ';
         $sql = $selectClause . $this->buildSelectClause($select, $joins === [] ? null : $from);
         $sql .= ' FROM ' . $from;
@@ -429,7 +433,7 @@ class SqlCompiler {
             throw new InvalidArgumentException('INSERT requires at least one row of values');
         }
 
-        $sql = 'INSERT INTO ' . $table . ' (' . implode(', ', $columns) . ') VALUES ';
+        $sql = 'INSERT INTO ' . TableReferenceQuoter::quote($table, $this->driverName) . ' (' . implode(', ', $columns) . ') VALUES ';
 
         $params = [];
         $valueParts = [];
@@ -467,7 +471,7 @@ class SqlCompiler {
             throw new InvalidArgumentException('UPDATE requires at least one SET clause');
         }
 
-        $sql = 'UPDATE ' . $table . ' SET ';
+        $sql = 'UPDATE ' . TableReferenceQuoter::quote($table, $this->driverName) . ' SET ';
 
         $setParts = [];
         $params = [];
@@ -502,7 +506,7 @@ class SqlCompiler {
      */
     public function compileDelete(string $table, array $where, array $returning = []): array
     {
-        $sql = 'DELETE FROM ' . $table;
+        $sql = 'DELETE FROM ' . TableReferenceQuoter::quote($table, $this->driverName);
 
         $params = [];
 

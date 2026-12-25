@@ -40,7 +40,7 @@ class UnitOfWorkRegistry implements ManagedEntityStoreInterface {
 
     public function registerManaged(object $entity, array $rawData): void
     {
-        $this->activeUnitOfWork->registerManaged($entity, $rawData);
+        $this->activeUnitOfWork->ensureLoaded($entity, $rawData);
     }
 
     public function create(): UnitOfWork

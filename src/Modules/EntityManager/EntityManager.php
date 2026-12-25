@@ -166,6 +166,7 @@ class EntityManager {
                 $unitOfWork->assertNoInvalidReferences(
                     fn (object $entity): EntityState => $this->unitOfWorkRegistry->getEntityState($entity)
                 );
+                $unitOfWork->assertNoReadOnlyWrites();
             }
 
             $aggregatedChanges = $this->changeAggregator->aggregateChanges($unitOfWorks);
@@ -190,6 +191,7 @@ class EntityManager {
             }
 
             foreach ($unitOfWorks as $unitOfWork) {
+                $unitOfWork->registerInserted($aggregatedChanges['inserts']);
                 $unitOfWork->clearChanges();
             }
         } catch (\Throwable $e) {
@@ -455,7 +457,7 @@ class EntityManager {
     public function getRepository(string $entityClass): object
     {
         if ($this->repositoryFactory === null) {
-            throw new \RuntimeException('No RepositoryFactory configured. Call setRepositoryFactory() first.');
+            throw new \RuntimeException('No RepositoryFactory configured. Call $em->setRepositoryFactory(new RepositoryFactory($em)) first.');
         }
 
         return $this->repositoryFactory->getRepository($entityClass);

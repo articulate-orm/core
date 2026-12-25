@@ -13,6 +13,7 @@ use Articulate\Schema\EntityMetadataRegistry;
 use Articulate\Schema\HydratorInterface;
 use Articulate\Schema\ManagedEntityStoreInterface;
 use Articulate\Utils\ReflectionCache;
+use Articulate\Utils\TableReferenceQuoter;
 use InvalidArgumentException;
 use Psr\Cache\CacheItemPoolInterface;
 
@@ -103,7 +104,7 @@ class QueryBuilder {
         $this->metadataRegistry = $metadataRegistry;
         $this->resultCache = new QueryResultCache($resultCache);
         $this->statementCache = new SqlStatementCache($statementCache);
-        $this->sqlCompiler = new SqlCompiler($metadataRegistry);
+        $this->sqlCompiler = new SqlCompiler($metadataRegistry, $connection->getDriverName());
         $this->cursorCodec = new CursorCodec();
         $this->filters = $filters ?? new FilterCollection();
         $this->cursorPaginationHandler = new CursorPaginationHandler($this->cursorCodec, $metadataRegistry);
@@ -527,12 +528,17 @@ class QueryBuilder {
         return $this;
     }
 
+    private function quoteTable(string $table): string
+    {
+        return TableReferenceQuoter::quote($table, $this->connection->getDriverName());
+    }
+
     public function join(string $table, string $condition, mixed ...$params): self
     {
         $this->assertValidJoinTable($table);
         $this->dependencyTables->addJoin($table);
         $this->joins[] = [
-            'sql' => "JOIN {$table} ON {$condition}",
+            'sql' => 'JOIN ' . $this->quoteTable($table) . " ON {$condition}",
             'params' => $params,
         ];
 
@@ -544,7 +550,7 @@ class QueryBuilder {
         $this->assertValidJoinTable($table);
         $this->dependencyTables->addJoin($table);
         $this->joins[] = [
-            'sql' => "LEFT JOIN {$table} ON {$condition}",
+            'sql' => 'LEFT JOIN ' . $this->quoteTable($table) . " ON {$condition}",
             'params' => $params,
         ];
 
@@ -556,7 +562,7 @@ class QueryBuilder {
         $this->assertValidJoinTable($table);
         $this->dependencyTables->addJoin($table);
         $this->joins[] = [
-            'sql' => "RIGHT JOIN {$table} ON {$condition}",
+            'sql' => 'RIGHT JOIN ' . $this->quoteTable($table) . " ON {$condition}",
             'params' => $params,
         ];
 
@@ -568,7 +574,7 @@ class QueryBuilder {
         $this->assertValidJoinTable($table);
         $this->dependencyTables->addJoin($table);
         $this->joins[] = [
-            'sql' => "CROSS JOIN {$table}",
+            'sql' => 'CROSS JOIN ' . $this->quoteTable($table),
             'params' => [],
         ];
 

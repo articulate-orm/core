@@ -236,8 +236,9 @@ class PostgresqlSchemaReader implements DatabaseSchemaReaderInterface {
 
         // Remove PostgreSQL-specific default value wrappers
         // Examples: 'default_value'::text, nextval('sequence_name'::regclass)
-        if (preg_match("/^'(.+)'::/", $defaultValue, $matches)) {
-            return $matches[1];
+        // Only a lone quoted literal with its cast; expressions such as 'a'::text || 'b'::text stay raw
+        if (preg_match("/^'((?:[^']++|'')*+)'::[\\w .:\"\\[\\](),]+$/", $defaultValue, $matches)) {
+            return str_replace("''", "'", $matches[1]);
         }
 
         // Handle nextval() for sequences

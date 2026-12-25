@@ -4,6 +4,7 @@ namespace Articulate\Modules\EntityManager;
 
 use Articulate\Attributes\Reflection\ReflectionEntity;
 use Articulate\Attributes\Reflection\ReflectionManyToMany;
+use Articulate\Attributes\Reflection\ReflectionMorphToMany;
 use Articulate\Attributes\Reflection\ReflectionProperty as ArticulateReflectionProperty;
 use Articulate\Attributes\Reflection\ReflectionRelation;
 
@@ -59,11 +60,8 @@ class UnitOfWork implements ManagedEntityStoreInterface {
 
     public function persist(object $entity): void
     {
-        $reflectionEntity = new ReflectionEntity($entity::class);
-        if ($reflectionEntity->isEntity() && $reflectionEntity->isReadOnly()) {
-            throw new ReadOnlyEntityException(
-                sprintf("Entity '%s' is marked as read-only and cannot be written.", $entity::class)
-            );
+        if ($this->isReadOnly($entity)) {
+            throw $this->readOnlyViolation($entity);
         }
 
         $oid = spl_object_id($entity);
@@ -104,11 +102,8 @@ class UnitOfWork implements ManagedEntityStoreInterface {
 
     public function remove(object $entity): void
     {
-        $reflectionEntity = new ReflectionEntity($entity::class);
-        if ($reflectionEntity->isEntity() && $reflectionEntity->isReadOnly()) {
-            throw new ReadOnlyEntityException(
-                sprintf("Entity '%s' is marked as read-only and cannot be written.", $entity::class)
-            );
+        if ($this->isReadOnly($entity)) {
+            throw $this->readOnlyViolation($entity);
         }
 
         $oid = spl_object_id($entity);
@@ -140,14 +135,37 @@ class UnitOfWork implements ManagedEntityStoreInterface {
         }
     }
 
+    /**
+     * Runs ahead of any preUpdate callback or write, so a violation leaves no side effects.
+     */
+    public function assertNoReadOnlyWrites(): void
+    {
+        foreach ($this->getManagedEntities() as $entity) {
+            if (
+                !isset($this->scheduledInserts[spl_object_id($entity)])
+                && $this->isReadOnly($entity)
+                && ($this->hasChanges($entity) || $this->hasDirtyCollection($entity))
+            ) {
+                throw $this->readOnlyViolation($entity);
+            }
+        }
+    }
+
     public function computeChangeSets(): void
     {
+        $this->assertNoReadOnlyWrites();
+
         // Compute changes for all managed entities that are not scheduled for insert
         // (entities scheduled for insert don't have meaningful change tracking yet)
         foreach ($this->entityStates as $entity => $state) {
             $oid = spl_object_id($entity);
             if ($state === EntityState::MANAGED && !isset($this->scheduledInserts[$oid])) {
                 if ($entity && $this->hasChanges($entity)) {
+                    // Another entity's preUpdate may have dirtied it after the check above.
+                    if ($this->isReadOnly($entity)) {
+                        throw $this->readOnlyViolation($entity);
+                    }
+
                     if (!isset($this->scheduledUpdates[$oid])) {
                         // Detected dirty without an explicit persist() — invoke preUpdate now
                         // so callbacks like `updatedAt = now` are included in the change set.
@@ -182,6 +200,28 @@ class UnitOfWork implements ManagedEntityStoreInterface {
             'deletes' => array_values($this->scheduledDeletes),
             'softDeletes' => array_values($this->scheduledSoftDeletes),
         ];
+    }
+
+    /**
+     * Adds the entities a successful flush inserted to the identity map. Only those still scheduled
+     * here: a post-persist removal, or an entity scheduled after execution, must stay out.
+     *
+     * @param object[] $inserted
+     */
+    public function registerInserted(array $inserted): void
+    {
+        foreach ($inserted as $entity) {
+            if (!isset($this->scheduledInserts[spl_object_id($entity)])) {
+                continue;
+            }
+
+            $id = $this->extractEntityId($entity);
+
+            // An ID the map cannot key must not throw once the row is committed.
+            if (is_scalar($id) || is_array($id) || $id instanceof \Stringable) {
+                $this->identityMap->add($entity, $id);
+            }
+        }
     }
 
     /**
@@ -247,6 +287,34 @@ class UnitOfWork implements ManagedEntityStoreInterface {
         $this->entityStates[$entity] = EntityState::MANAGED;
         $this->entitiesByOid[$oid] = $entity;
         $this->changeTrackingStrategy->trackEntity($entity, $data);
+    }
+
+    /**
+     * Registers an entity just hydrated from a row. The snapshot is taken from the object: raw row
+     * values never compare equal to converted ones (DateTime, bool).
+     *
+     * @param array<string, mixed> $row
+     */
+    public function registerLoaded(object $entity, array $row): void
+    {
+        $this->registerManaged($entity, $row);
+
+        if (!$entity instanceof ProxyInterface) {
+            $this->changeTrackingStrategy->refreshSnapshot($entity);
+        }
+    }
+
+    /**
+     * For callers that may run after the hydrator already registered the entity. Snapshotting
+     * again would absorb changes made by postLoad.
+     *
+     * @param array<string, mixed> $row
+     */
+    public function ensureLoaded(object $entity, array $row): void
+    {
+        if ($this->getEntityState($entity) !== EntityState::MANAGED) {
+            $this->registerLoaded($entity, $row);
+        }
     }
 
     public function tryGetById(string $class, mixed $id): ?object
@@ -518,6 +586,63 @@ class UnitOfWork implements ManagedEntityStoreInterface {
         $changes = $this->changeTrackingStrategy->computeChangeSet($entity);
 
         return !empty($changes);
+    }
+
+    private function isReadOnly(object $entity): bool
+    {
+        // Lazy proxies extend the entity class but do not inherit its attributes.
+        $class = $entity instanceof ProxyInterface
+            ? $entity->getProxyEntityClass()
+            : $entity::class;
+
+        return (new ReflectionEntity($class))->isReadOnly();
+    }
+
+    private function readOnlyViolation(object $entity): ReadOnlyEntityException
+    {
+        $class = $entity instanceof ProxyInterface
+            ? $entity->getProxyEntityClass()
+            : $entity::class;
+
+        return new ReadOnlyEntityException(
+            sprintf("Entity '%s' is marked as read-only and cannot be written.", $class)
+        );
+    }
+
+    /**
+     * Mirrors what QueryExecutor::syncManyToMany() would write for a managed owner.
+     */
+    private function hasDirtyCollection(object $entity): bool
+    {
+        try {
+            $metadata = $this->metadataRegistry->getMetadata($entity::class);
+        } catch (\InvalidArgumentException) {
+            return false;
+        }
+
+        foreach ($metadata->getRelations() as $propertyName => $relation) {
+            if (
+                (!$relation instanceof ReflectionManyToMany && !$relation instanceof ReflectionMorphToMany)
+                || !$relation->isOwningSide()
+            ) {
+                continue;
+            }
+
+            $property = ReflectionCache::getProperty($entity::class, $propertyName);
+            $property->setAccessible(true);
+
+            if (!$property->isInitialized($entity)) {
+                continue;
+            }
+
+            $value = $property->getValue($entity);
+
+            if (is_object($value) && $value->isDirty()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function extractEntityId(object $entity): mixed

@@ -39,6 +39,9 @@ class QueryExecutor {
     /** @var array<string, true> */
     private array $writtenMappingTables = [];
 
+    /** @var list<\Closure> */
+    private array $stateReverts = [];
+
     private VersionedRowWrite $versionedRowWrite;
 
     public function __construct(
@@ -403,8 +406,50 @@ class QueryExecutor {
         $primaryKeyProperty = $this->findPrimaryKeyProperty($entity);
         if ($primaryKeyProperty !== null) {
             $primaryKeyProperty->setAccessible(true);
+            $this->rememberId($entity, $primaryKeyProperty);
             $primaryKeyProperty->setValue($entity, $id);
         }
+    }
+
+    private function rememberId(object $entity, NativeReflectionProperty $property): void
+    {
+        // A readonly property cannot be reset, so its ID stays.
+        if ($property->isReadOnly()) {
+            return;
+        }
+
+        if ($property->isInitialized($entity)) {
+            $previous = $property->getValue($entity);
+            $this->stateReverts[] = static fn () => $property->setValue($entity, $previous);
+
+            return;
+        }
+
+        $name = $property->getName();
+        $this->stateReverts[] = \Closure::bind(static function () use ($entity, $name): void {
+            unset($entity->{$name});
+        }, null, $property->getDeclaringClass()->getName());
+    }
+
+    /**
+     * Forgets what the writes so far changed on entities, once it is there to stay.
+     */
+    public function keepStateChanges(): void
+    {
+        $this->stateReverts = [];
+    }
+
+    /**
+     * Undoes what the writes since keepStateChanges() changed on entities: generated IDs and
+     * the pending changes of synced collections.
+     */
+    public function revertStateChanges(): void
+    {
+        foreach (array_reverse($this->stateReverts) as $revert) {
+            $revert();
+        }
+
+        $this->stateReverts = [];
     }
 
     private function table(string $tableName): string
@@ -693,6 +738,8 @@ class QueryExecutor {
 
             // ponytail: arrays on already-managed owners are still skipped; diffing them needs a pivot reload
             if (is_array($value) && $isInsert) {
+                $array = $value;
+                $this->stateReverts[] = static fn () => $entityProp->setValue($entity, $array);
                 $value = new Collection($value);
                 $entityProp->setValue($entity, $value);
             }
@@ -722,6 +769,8 @@ class QueryExecutor {
             $typeColumn = $isMorphToMany ? $relation->getTypeColumn() : null;
             $typeValue = $isMorphToMany ? MorphTypeRegistry::getAlias($entity::class) : null;
 
+            $restoreChanges = $value->captureChanges();
+
             if ($value instanceof MappingCollection) {
                 $this->syncMappingCollection(
                     $value,
@@ -746,6 +795,7 @@ class QueryExecutor {
                 );
             }
 
+            $this->stateReverts[] = $restoreChanges;
             $value->markClean();
         }
     }

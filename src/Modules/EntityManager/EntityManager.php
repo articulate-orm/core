@@ -159,6 +159,7 @@ class EntityManager {
         $writtenMappingTables = [];
         // Drop mapping tables recorded by an earlier failed flush or outside any flush.
         $this->queryExecutor->takeWrittenMappingTables();
+        $this->queryExecutor->keepStateChanges();
 
         try {
             $unitOfWorks = $this->unitOfWorkRegistry->all();
@@ -198,6 +199,7 @@ class EntityManager {
             foreach ($versionedRowWrites as $write) {
                 $write->abandon();
             }
+            $this->queryExecutor->revertStateChanges();
 
             if ($managingTransaction) {
                 $this->connection->rollbackTransaction();
@@ -205,6 +207,8 @@ class EntityManager {
 
             throw $e;
         }
+
+        $this->queryExecutor->keepStateChanges();
 
         // Outside the try: the rows are committed (or handed back to the caller's
         // transaction), so a bump must never trigger a rollback.

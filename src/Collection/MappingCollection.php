@@ -115,6 +115,24 @@ class MappingCollection implements IteratorAggregate, Countable {
         return false;
     }
 
+    /**
+     * For a flush that may roll back after markClean(): the returned closure puts the pending
+     * changes back, keeping those made in between.
+     */
+    public function captureChanges(): \Closure
+    {
+        $removed = $this->removedItems;
+        $restoreItems = array_map(static fn (MappingItem $item) => $item->captureChanges(), $this->items);
+
+        return function () use ($removed, $restoreItems): void {
+            foreach ($restoreItems as $restore) {
+                $restore();
+            }
+
+            $this->removedItems = [...$removed, ...$this->removedItems];
+        };
+    }
+
     public function markClean(): self
     {
         foreach ($this->items as $item) {

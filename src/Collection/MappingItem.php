@@ -66,6 +66,17 @@ class MappingItem {
         return $this->isNew;
     }
 
+    public function captureChanges(): \Closure
+    {
+        $originalPivot = $this->originalPivot;
+        $isNew = $this->isNew;
+
+        return function () use ($originalPivot, $isNew): void {
+            $this->originalPivot = $originalPivot;
+            $this->isNew = $isNew;
+        };
+    }
+
     public function markClean(): void
     {
         $this->originalPivot = $this->pivot;

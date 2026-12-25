@@ -203,6 +203,28 @@ class UnitOfWork implements ManagedEntityStoreInterface {
     }
 
     /**
+     * Adds the entities a successful flush inserted to the identity map. Only those still scheduled
+     * here: a post-persist removal, or an entity scheduled after execution, must stay out.
+     *
+     * @param object[] $inserted
+     */
+    public function registerInserted(array $inserted): void
+    {
+        foreach ($inserted as $entity) {
+            if (!isset($this->scheduledInserts[spl_object_id($entity)])) {
+                continue;
+            }
+
+            $id = $this->extractEntityId($entity);
+
+            // An ID the map cannot key must not throw once the row is committed.
+            if (is_scalar($id) || is_array($id) || $id instanceof \Stringable) {
+                $this->identityMap->add($entity, $id);
+            }
+        }
+    }
+
+    /**
      * Clears all pending changes after they have been processed.
      */
     public function clearChanges(): void

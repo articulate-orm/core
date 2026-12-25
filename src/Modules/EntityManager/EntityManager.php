@@ -191,6 +191,7 @@ class EntityManager {
             }
 
             foreach ($unitOfWorks as $unitOfWork) {
+                $unitOfWork->registerInserted($aggregatedChanges['inserts']);
                 $unitOfWork->clearChanges();
             }
         } catch (\Throwable $e) {

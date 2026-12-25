@@ -457,7 +457,7 @@ class EntityManager {
     public function getRepository(string $entityClass): object
     {
         if ($this->repositoryFactory === null) {
-            throw new \RuntimeException('No RepositoryFactory configured. Call setRepositoryFactory() first.');
+            throw new \RuntimeException('No RepositoryFactory configured. Call $em->setRepositoryFactory(new RepositoryFactory($em)) first.');
         }
 
         return $this->repositoryFactory->getRepository($entityClass);

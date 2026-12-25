@@ -39,8 +39,16 @@ Articulate still provides the expected ORM foundations: attributes, repositories
 ## Quick Start
 
 ```php
+<?php
+
+require 'vendor/autoload.php';
+
+use Articulate\Attributes\Entity;
+use Articulate\Attributes\Indexes\PrimaryKey;
+use Articulate\Attributes\Property;
 use Articulate\Connection;
 use Articulate\Modules\EntityManager\EntityManager;
+use Articulate\Modules\Repository\RepositoryFactory;
 
 #[Entity]
 class User
@@ -57,6 +65,7 @@ class User
 
 $connection = new Connection('mysql:host=127.0.0.1;dbname=myapp', 'user', 'password');
 $em = new EntityManager($connection);
+$em->setRepositoryFactory(new RepositoryFactory($em));
 
 $user = new User();
 $user->name = 'Jane';

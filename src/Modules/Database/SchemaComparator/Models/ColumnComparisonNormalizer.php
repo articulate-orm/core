@@ -38,7 +38,7 @@ class ColumnComparisonNormalizer {
             $column->isNullable,
             $column->defaultValue,
             $column->length,
-            databaseType: $column->type ?? null,
+            databaseType: $column->fullType ?? $column->type ?? null,
         );
     }
 

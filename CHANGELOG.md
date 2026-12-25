@@ -55,6 +55,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   restored. The re-created sequence starts at 1 and is not owned by the column.
 - **Fixed:** `articulate:diff` reversed the statements within one table's `down()` as well as the table
   order, so a multi-statement PostgreSQL rollback ran backwards.
+- **Fixed:** `down()` recreated a dropped table without any columns. It now restores columns, primary key,
+  indexes, single-column foreign keys with their `ON DELETE` rule, and MySQL `AUTO_INCREMENT`. Restored
+  and reverted columns also keep their length and precision, and `CURRENT_TIMESTAMP` / `now()` defaults are
+  no longer quoted. `DatabaseSchemaReaderInterface` gains
+  `getPrimaryKeyColumns()`; custom implementations must add it.
+- **Fixed:** on PostgreSQL, `articulate:diff` dropped the sequence default of a `SERIAL` key mapped without
+  a default, breaking inserts.
 
 ## [2.0.0]
 

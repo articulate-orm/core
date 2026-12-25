@@ -83,6 +83,10 @@ abstract class AbstractMigrationGenerator {
 
     protected function formatDefaultValue(string $defaultValue): string
     {
+        if (preg_match('/^(CURRENT_TIMESTAMP(\(\d\))?|now\(\))$/i', $defaultValue)) {
+            return $defaultValue;
+        }
+
         return "'" . str_replace("'", "''", $defaultValue) . "'";
     }
 

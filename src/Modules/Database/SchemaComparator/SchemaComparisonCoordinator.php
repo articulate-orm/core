@@ -6,7 +6,11 @@ use Articulate\Attributes\Indexes\Index;
 use Articulate\Attributes\Reflection\ReflectionEntity;
 use Articulate\Modules\Database\SchemaComparator\Comparators\EntityTableComparator;
 use Articulate\Modules\Database\SchemaComparator\Comparators\MappingTableComparator;
+use Articulate\Modules\Database\SchemaComparator\Models\ColumnCompareResult;
 use Articulate\Modules\Database\SchemaComparator\Models\CompareResult;
+use Articulate\Modules\Database\SchemaComparator\Models\ForeignKeyCompareResult;
+use Articulate\Modules\Database\SchemaComparator\Models\IndexCompareResult;
+use Articulate\Modules\Database\SchemaComparator\Models\PropertiesData;
 use Articulate\Modules\Database\SchemaComparator\Models\TableCompareResult;
 use Articulate\Modules\Database\SchemaReader\DatabaseSchemaReaderInterface;
 use RuntimeException;
@@ -64,13 +68,65 @@ class SchemaComparisonCoordinator {
         }
 
         foreach ($this->sortTablesForDeletion(array_keys($tablesToRemove)) as $tableName) {
-            $results[] = new TableCompareResult(
-                $tableName,
-                TableCompareResult::OPERATION_DELETE,
-            );
+            $results[] = $this->describeDroppedTable($tableName);
         }
 
         yield from $this->sortTableResults($results);
+    }
+
+    /**
+     * The current definition travels with the drop, so that down() can recreate the table.
+     */
+    private function describeDroppedTable(string $tableName): TableCompareResult
+    {
+        $columns = [];
+        foreach ($this->databaseSchemaReader->getTableColumns($tableName) as $column) {
+            $columns[] = new ColumnCompareResult(
+                $column->name,
+                CompareResult::OPERATION_DELETE,
+                new PropertiesData(),
+                new PropertiesData(
+                    $column->phpType,
+                    $column->isNullable,
+                    $column->defaultValue,
+                    $column->length,
+                    isAutoIncrement: $column->isAutoIncrement,
+                    databaseType: $column->fullType,
+                ),
+            );
+        }
+
+        $indexes = [];
+        foreach ($this->databaseSchemaReader->getTableIndexes($tableName) as $name => $index) {
+            if ($name !== 'PRIMARY') {
+                $indexes[] = new IndexCompareResult($name, CompareResult::OPERATION_DELETE, $index['columns'], $index['unique']);
+            }
+        }
+
+        $foreignKeys = [];
+        foreach ($this->databaseSchemaReader->getTableForeignKeys($tableName) as $name => $foreignKey) {
+            // ponytail: ForeignKeyCompareResult holds one column, so composite keys are not restored
+            if (count($foreignKey['columns'] ?? []) > 1) {
+                continue;
+            }
+            $foreignKeys[] = new ForeignKeyCompareResult(
+                $name,
+                CompareResult::OPERATION_DELETE,
+                $foreignKey['column'],
+                $foreignKey['referencedTable'],
+                $foreignKey['referencedColumn'],
+                $foreignKey['onDelete'] ?? null,
+            );
+        }
+
+        return new TableCompareResult(
+            $tableName,
+            TableCompareResult::OPERATION_DELETE,
+            $columns,
+            $indexes,
+            $foreignKeys,
+            $this->databaseSchemaReader->getPrimaryKeyColumns($tableName),
+        );
     }
 
     /**

@@ -98,4 +98,15 @@ class ColumnCompareResultTest extends TestCase {
         $this->assertFalse($result->typeMatch);
         $this->assertTrue($result->hasChanges());
     }
+
+    public function testSequenceDefaultIsKeptOnlyForIntegerKeys(): void
+    {
+        $column = new PropertiesData('int', false, "nextval('items_id_seq')");
+
+        $key = new ColumnCompareResult('id', 'update', new PropertiesData('int', false, isPrimaryKey: true), $column);
+        $plain = new ColumnCompareResult('id', 'update', new PropertiesData('int', false), $column);
+
+        $this->assertTrue($key->isDefaultValueMatch);
+        $this->assertFalse($plain->isDefaultValueMatch);
+    }
 }

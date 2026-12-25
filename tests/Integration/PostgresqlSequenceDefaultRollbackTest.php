@@ -40,13 +40,11 @@ class PostgresqlSequenceDefaultRollbackTest extends AbstractTestCase {
         parent::tearDown();
     }
 
-    public function testRollbackRestoresDroppedSequenceDefault(): void
+    public function testSerialPrimaryKeyDefaultIsNotDrift(): void
     {
         $this->connection->executeQuery('CREATE TABLE ' . self::TABLE . ' (id SERIAL PRIMARY KEY)');
 
-        $this->migrateUpAndDown();
-
-        $this->assertColumnIsGenerated('id', 'DEFAULT VALUES');
+        $this->assertSame([], $this->diff());
     }
 
     public function testRollbackRestoresDroppedSerialColumn(): void
@@ -58,14 +56,23 @@ class PostgresqlSequenceDefaultRollbackTest extends AbstractTestCase {
         $this->assertColumnIsGenerated('counter', '(id) VALUES (1)');
     }
 
-    private function migrateUpAndDown(): void
+    /**
+     * @return TableCompareResult[]
+     */
+    private function diff(): array
     {
         $comparator = new DatabaseSchemaComparator(SchemaReaderFactory::create($this->connection), new SchemaNaming());
-        $generator = new PostgresqlMigrationGenerator(new PostgresqlTypeMapper());
-        $results = array_values(array_filter(
+
+        return array_values(array_filter(
             iterator_to_array($comparator->compareAll([new ReflectionEntity(SequenceRollbackItem::class)])),
             fn (TableCompareResult $result) => $result->name === self::TABLE,
         ));
+    }
+
+    private function migrateUpAndDown(): void
+    {
+        $generator = new PostgresqlMigrationGenerator(new PostgresqlTypeMapper());
+        $results = $this->diff();
 
         $this->assertCount(1, $results);
 

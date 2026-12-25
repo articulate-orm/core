@@ -78,6 +78,23 @@ class PostgresqlSchemaReader implements DatabaseSchemaReaderInterface {
         return $stmt->fetchAll(PDO::FETCH_COLUMN);
     }
 
+    public function getPrimaryKeyColumns(string $tableName): array
+    {
+        $query = '
+            SELECT a.attname
+            FROM pg_index ix
+            JOIN pg_class c ON c.oid = ix.indrelid
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = ANY(ix.indkey)
+            WHERE ix.indisprimary
+              AND c.relname = :table
+              AND n.nspname = current_schema()
+            ORDER BY array_position(ix.indkey::smallint[], a.attnum)
+        ';
+
+        return $this->connection->executeQuery($query, ['table' => $tableName])->fetchAll(PDO::FETCH_COLUMN);
+    }
+
     public function getTableIndexes(string $tableName): array
     {
         $query = '
@@ -126,7 +143,8 @@ class PostgresqlSchemaReader implements DatabaseSchemaReaderInterface {
                 tc.constraint_name,
                 kcu.column_name,
                 ccu.table_name AS referenced_table_name,
-                ccu.column_name AS referenced_column_name
+                ccu.column_name AS referenced_column_name,
+                rc.delete_rule
             FROM information_schema.table_constraints tc
             JOIN information_schema.key_column_usage kcu
               ON tc.constraint_name = kcu.constraint_name
@@ -134,6 +152,9 @@ class PostgresqlSchemaReader implements DatabaseSchemaReaderInterface {
             JOIN information_schema.constraint_column_usage ccu
               ON ccu.constraint_name = tc.constraint_name
               AND ccu.table_schema = tc.table_schema
+            JOIN information_schema.referential_constraints rc
+              ON rc.constraint_name = tc.constraint_name
+              AND rc.constraint_schema = tc.table_schema
             WHERE tc.constraint_type = \'FOREIGN KEY\'
               AND tc.table_name = :table
               AND tc.table_schema = current_schema()
@@ -155,6 +176,7 @@ class PostgresqlSchemaReader implements DatabaseSchemaReaderInterface {
                     'referencedColumns' => [],
                     'column' => $column,
                     'referencedColumn' => $referencedColumn,
+                    'onDelete' => $this->normalizeDeleteRule($row),
                 ];
             }
             $foreignKeys[$name]['columns'][] = $column;
@@ -234,6 +256,16 @@ class PostgresqlSchemaReader implements DatabaseSchemaReaderInterface {
         $isUnique = ($normalized['is_unique'] ?? false) || ($normalized['is_primary'] ?? false);
 
         return [$indexName, $columnName, $isUnique];
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private function normalizeDeleteRule(array $row): ?string
+    {
+        $rule = array_change_key_case($row, CASE_LOWER)['delete_rule'] ?? null;
+
+        return $rule === 'NO ACTION' ? null : $rule;
     }
 
     private function normalizeForeignKeyRow(array $row): array

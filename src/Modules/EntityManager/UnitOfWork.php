@@ -408,6 +408,11 @@ class UnitOfWork implements ManagedEntityStoreInterface {
      */
     private function getInitializedRelatedEntities(object $entity): array
     {
+        // Reading its properties would load it.
+        if (ReflectionCache::getClass($entity::class)->isUninitializedLazyObject($entity)) {
+            return [];
+        }
+
         try {
             $metadata = $this->metadataRegistry->getMetadata($entity::class);
         } catch (\InvalidArgumentException) {
@@ -436,6 +441,11 @@ class UnitOfWork implements ManagedEntityStoreInterface {
 
     private function assertNoInvalidReferencesForEntity(object $entity, ?callable $stateResolver): void
     {
+        // Reading its properties would load it.
+        if (ReflectionCache::getClass($entity::class)->isUninitializedLazyObject($entity)) {
+            return;
+        }
+
         try {
             $metadata = $this->metadataRegistry->getMetadata($entity::class);
         } catch (\InvalidArgumentException) {
@@ -614,6 +624,11 @@ class UnitOfWork implements ManagedEntityStoreInterface {
      */
     private function hasDirtyCollection(object $entity): bool
     {
+        // Reading its properties would load it.
+        if (ReflectionCache::getClass($entity::class)->isUninitializedLazyObject($entity)) {
+            return false;
+        }
+
         try {
             $metadata = $this->metadataRegistry->getMetadata($entity::class);
         } catch (\InvalidArgumentException) {

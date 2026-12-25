@@ -3,6 +3,7 @@
 namespace Articulate\Modules\EntityManager;
 
 use Articulate\Connection;
+use Articulate\Exceptions\EntityNotFoundException;
 use Articulate\Modules\Cache\CollectionCacheInterface;
 use Articulate\Modules\QueryBuilder\Filter\FilterCollection;
 use Articulate\Modules\QueryBuilder\QueryBuilder;
@@ -10,6 +11,7 @@ use Articulate\Schema\CachedEntityResolverInterface;
 use Articulate\Schema\EntityMetadata;
 use Articulate\Schema\EntityMetadataRegistry;
 use Articulate\Schema\HydratorInterface;
+use Articulate\Utils\ReflectionCache;
 use InvalidArgumentException;
 use Psr\Cache\CacheItemPoolInterface;
 
@@ -54,12 +56,25 @@ class EntityReadService implements CachedEntityResolverInterface {
             }
         }
 
+        $rawData = $this->loadRow($class, $id);
+        if ($rawData === null) {
+            return null;
+        }
+
+        $entity = $this->hydrator->hydrate($class, $rawData, null, $with);
+        $this->unitOfWorkRegistry->active()->ensureLoaded($entity, $rawData);
+
+        return $entity;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function loadRow(string $class, mixed $id): ?array
+    {
         $cachedData = $this->cacheCoordinator->getSecondLevelCacheData($class, $id);
         if ($cachedData !== null) {
-            $entity = $this->hydrator->hydrate($class, $cachedData, null, $with);
-            $this->unitOfWorkRegistry->active()->ensureLoaded($entity, $cachedData);
-
-            return $entity;
+            return $cachedData;
         }
 
         $metadata = $this->metadataRegistry->getMetadata($class);
@@ -82,13 +97,9 @@ class EntityReadService implements CachedEntityResolverInterface {
             return null;
         }
 
-        $rawData = $rawResults[0];
-        $this->cacheCoordinator->setSecondLevelCacheData($class, $id, $rawData);
+        $this->cacheCoordinator->setSecondLevelCacheData($class, $id, $rawResults[0]);
 
-        $entity = $this->hydrator->hydrate($class, $rawData, null, $with);
-        $this->unitOfWorkRegistry->active()->ensureLoaded($entity, $rawData);
-
-        return $entity;
+        return $rawResults[0];
     }
 
     /**
@@ -252,14 +263,34 @@ class EntityReadService implements CachedEntityResolverInterface {
             }
         }
 
-        if ($this->proxyManager === null) {
-            throw new \RuntimeException('Proxy manager is not available');
+        $metadata = $this->metadataRegistry->getMetadata($class);
+        $primaryKeyColumns = $metadata->getPrimaryKeyColumns();
+
+        if (count($primaryKeyColumns) !== 1) {
+            throw new InvalidArgumentException("getReference() needs a single-column primary key on $class");
         }
 
-        $proxy = $this->proxyManager->createProxy($class, $id);
-        $this->unitOfWorkRegistry->active()->registerManaged($proxy, []);
+        $id = $this->cacheCoordinator->canonicalId($class, $id);
+        $owner = $this->unitOfWorkRegistry->active();
+        $reflection = ReflectionCache::getClass($class);
 
-        return $proxy;
+        $reference = $reflection->newLazyGhost(function (object $reference) use ($class, $id, $owner): void {
+            $row = $this->loadRow($class, $id) ?? throw EntityNotFoundException::notFound($class, $id);
+            $this->unitOfWorkRegistry->loadReference(
+                $reference,
+                $owner,
+                $row,
+                fn () => $this->hydrator->hydrate($class, $row, $reference),
+            );
+        });
+
+        ReflectionCache::getProperty($class, $metadata->getPropertyNameForColumn($primaryKeyColumns[0]))
+            ->setRawValueWithoutLazyInitialization($reference, $id);
+
+        // An entity with nothing but its key is fully loaded already and needs its snapshot now.
+        $owner->registerLoaded($reference, []);
+
+        return $reference;
     }
 
     /**
@@ -290,9 +321,9 @@ class EntityReadService implements CachedEntityResolverInterface {
             if ($relation->isMorphTo()) {
                 $columnNames[] = $relation->getMorphTypeColumnName();
                 $columnNames[] = $relation->getMorphIdColumnName();
-            } elseif (!$relation->isLazy() && $relation->isOwningSide() && $relation->getColumnName() !== null && !in_array($relation->getColumnName(), $columnNames, true)) {
-                // Include FK column for eager owning-side relations so Fallback 1 in getForeignKeyValue
-                // can resolve the FK from the already-fetched row without an extra SELECT.
+            } elseif ($relation->isOwningSide() && $relation->getColumnName() !== null && !in_array($relation->getColumnName(), $columnNames, true)) {
+                // Owning-side FK columns: eager relations load from them without an extra SELECT,
+                // lazy ones build their reference from them.
                 $columnNames[] = $relation->getColumnName();
             }
         }

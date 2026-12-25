@@ -14,6 +14,9 @@ class UnitOfWorkRegistry implements ManagedEntityStoreInterface {
 
     private bool $changeTrackingStrategyPrototypeConsumed = false;
 
+    /** @var \WeakMap<object, UnitOfWork>|null */
+    private ?\WeakMap $loadingReferences = null;
+
     public function __construct(
         private readonly ChangeTrackingStrategy $changeTrackingStrategy,
         private readonly bool $usesDefaultChangeTrackingStrategy,
@@ -41,6 +44,57 @@ class UnitOfWorkRegistry implements ManagedEntityStoreInterface {
     public function registerManaged(object $entity, array $rawData): void
     {
         $this->activeUnitOfWork->ensureLoaded($entity, $rawData);
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    public function registerHydrated(object $entity, array $row): void
+    {
+        $owner = $this->loadingReferences[$entity] ?? null;
+
+        if ($owner === null) {
+            $this->activeUnitOfWork->registerLoaded($entity, $row);
+
+            return;
+        }
+
+        unset($this->loadingReferences[$entity]);
+        $this->refreshReference($entity, $owner, $row);
+    }
+
+    /**
+     * Hydrates a lazy reference so that it stays with the unit of work that created it,
+     * whichever one is active when it is first read, and stays untracked if detached.
+     *
+     * @param array<string, mixed> $row
+     * @param \Closure(): mixed $hydrate
+     */
+    public function loadReference(object $reference, UnitOfWork $owner, array $row, \Closure $hydrate): void
+    {
+        $this->loadingReferences ??= new \WeakMap();
+        $this->loadingReferences[$reference] = $owner;
+
+        try {
+            $hydrate();
+
+            // A custom hydrator may not register what it hydrates.
+            if (isset($this->loadingReferences[$reference])) {
+                $this->refreshReference($reference, $owner, $row);
+            }
+        } finally {
+            unset($this->loadingReferences[$reference]);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private function refreshReference(object $reference, UnitOfWork $owner, array $row): void
+    {
+        if ($owner->getEntityState($reference) === EntityState::MANAGED) {
+            $owner->registerLoaded($reference, $row);
+        }
     }
 
     public function create(): UnitOfWork

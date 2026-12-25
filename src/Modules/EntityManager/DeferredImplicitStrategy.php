@@ -29,6 +29,10 @@ class DeferredImplicitStrategy implements ChangeTrackingStrategy {
 
     public function refreshSnapshot(object $entity): void
     {
+        if (ReflectionCache::getClass($entity::class)->isUninitializedLazyObject($entity)) {
+            return;
+        }
+
         $this->originalData[spl_object_id($entity)] = $this->extractEntityData($entity);
     }
 
@@ -43,6 +47,10 @@ class DeferredImplicitStrategy implements ChangeTrackingStrategy {
         // Uninitialized proxies have no loaded data — skip to avoid accidental lazy-load
         // during flush and false positives from comparing against an empty snapshot.
         if ($entity instanceof ProxyInterface && !$entity->isProxyInitialized()) {
+            return [];
+        }
+
+        if (ReflectionCache::getClass($entity::class)->isUninitializedLazyObject($entity)) {
             return [];
         }
 

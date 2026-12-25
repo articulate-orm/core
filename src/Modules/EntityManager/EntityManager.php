@@ -102,7 +102,7 @@ class EntityManager {
 
         $typeRegistry = new TypeRegistry();
 
-        $this->hydrator = $hydrator ?? new ObjectHydrator(new ActiveUnitOfWorkRegistrar($this), $this->relationshipLoader, $this->callbackManager, $typeRegistry);
+        $this->hydrator = $hydrator ?? new ObjectHydrator(new ActiveUnitOfWorkRegistrar($this->unitOfWorkRegistry), $this->relationshipLoader, $this->callbackManager, $typeRegistry);
 
         $this->repositoryFactory = $repositoryFactory;
 
@@ -263,9 +263,10 @@ class EntityManager {
     }
 
     /**
-     * Returns a managed identity-map proxy for the given class and ID.
+     * Returns a managed reference for the given class and ID.
      * If the entity is already loaded in any active UnitOfWork, that instance is returned.
-     * Otherwise a lazy proxy is created, registered as MANAGED, and returned without hitting the DB.
+     * Otherwise a PHP lazy object of the class is returned without hitting the DB. It loads on the
+     * first access to anything but the primary key, throwing EntityNotFoundException without a row.
      * Use this when you need a reference to associate as a FK without loading the full entity.
      *
      * @see createLazyReference() for an unregistered proxy with a custom loader closure

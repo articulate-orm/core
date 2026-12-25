@@ -210,6 +210,11 @@ class ObjectHydrator implements HydratorInterface {
 
                 $property->setAccessible(true);
 
+                // A lazy reference has its key before it is hydrated.
+                if ($property->isReadOnly() && $property->isInitialized($entity)) {
+                    continue;
+                }
+
                 // Convert database value to PHP type
                 $phpValue = $this->convertToPHP($value, $propertyName, $entity);
                 $property->setValue($entity, $phpValue);

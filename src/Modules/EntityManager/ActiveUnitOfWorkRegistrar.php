@@ -6,12 +6,12 @@ use Articulate\Schema\EntityRegistrarInterface;
 
 final class ActiveUnitOfWorkRegistrar implements EntityRegistrarInterface {
     public function __construct(
-        private readonly EntityManager $entityManager,
+        private readonly UnitOfWorkRegistry $unitOfWorkRegistry,
     ) {
     }
 
     public function registerManaged(object $entity, array $rawData): void
     {
-        $this->entityManager->getActiveUnitOfWork()->registerLoaded($entity, $rawData);
+        $this->unitOfWorkRegistry->registerHydrated($entity, $rawData);
     }
 }

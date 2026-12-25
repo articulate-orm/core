@@ -125,7 +125,7 @@ class EntityCacheCoordinator {
      * as different entries, so every path is first brought to the primary-key
      * property's PHP representation, using the same conversion as hydration.
      */
-    private function canonicalId(string $class, mixed $id): mixed
+    public function canonicalId(string $class, mixed $id): mixed
     {
         if (is_object($id) || is_array($id) || $id === null) {
             return $id;

@@ -30,8 +30,16 @@ Other baseline facts:
 ## Quick Start (copy-paste should just work)
 
 ```php
+<?php
+
+require 'vendor/autoload.php';
+
+use Articulate\Attributes\Entity;
+use Articulate\Attributes\Indexes\PrimaryKey;
+use Articulate\Attributes\Property;
 use Articulate\Connection;
 use Articulate\Modules\EntityManager\EntityManager;
+use Articulate\Modules\Repository\RepositoryFactory;
 
 #[Entity]
 class User
@@ -48,6 +56,7 @@ class User
 
 $connection = new Connection('mysql:host=127.0.0.1;dbname=myapp', 'user', 'password');
 $em = new EntityManager($connection);
+$em->setRepositoryFactory(new RepositoryFactory($em));
 
 $user = new User();
 $user->name = 'Jane';
@@ -76,9 +85,12 @@ $user = $em->getRepository(User::class)->find($user->id);
    the one class that should bump/check a version column. If a *sibling*
    class (same table, different narrow entity) also writes a column inside
    that guard set, it must declare `#[VersionAware(['version'])]` to
-   acknowledge it — otherwise `vendor/bin/articulate validate` (run it in
-   CI) flags it as a gap. Never assign to a `#[Version]` property manually
-   — it's ORM-managed and throws `ManagedVersionColumnException` if you try.
+   acknowledge it — otherwise the `articulate:validate` command (run it in
+   CI) flags it as a gap. The package ships no executable: its commands are
+   Symfony Console classes in `Articulate\Commands`, which you register in
+   your own console application and run through that application's entry
+   script. Never assign to a `#[Version]` property manually — it's
+   ORM-managed and throws `ManagedVersionColumnException` if you try.
    Don't write the same row through two different `#[Version]`-checking
    classes in one flush — the second write self-conflicts.
 

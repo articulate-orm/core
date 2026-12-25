@@ -9,6 +9,9 @@ see ADRs under https://articulate-orm.github.io/reference/ (source: `articulate-
   one table may have many slices (e.g. `LoginUser`/`AdminUser` both on `users`). The project's
   primary differentiator from standard ORMs. Avoid: view entity, partial entity.
 - **Sibling**: Another slice that maps the same table. Avoid: twin, alias class.
+- **Read-only slice**: A slice that reads its table and never writes it: no insert, update,
+  delete or mapping table change. A sibling may still write the same rows. Avoid: view entity,
+  immutable entity (its objects can be changed in memory; flushing them is refused).
 
 ## Caching
 

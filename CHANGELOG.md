@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **Fixed:** `flush()` wrote changes made to `readOnly` entities, including changed owning-side
+  many-to-many collections. It now throws `ReadOnlyEntityException` before any `preUpdate` callback
+  or write, and keeps throwing until the change is reverted or the entity is detached or cleared.
+  `persist()` and `remove()` now reject lazy proxies of read-only entities too.
+- **Fixed:** after an insert, `find()` and `QueryBuilder` returned a second instance of the same row,
+  so changes to one of the two could be lost. They now return the inserted instance. It is not
+  re-read from the database: values the database filled in (column defaults, triggers) and relations
+  you did not assign are not loaded; call `refresh()` for column values. Inside a caller-owned
+  transaction the entity stays in the identity map even if you roll back after `flush()`.
+- **Fixed:** the Quick Start in `README.md` and `AI.md` now sets a `RepositoryFactory`, and the
+  "No RepositoryFactory configured" message shows the call.
+
+## [2.1.0]
+
 - New `QueryBuilder::cacheable(?int $ttl = null)`: opt a query into the collection (query-region)
   second-level cache. The matched id-list is cached; entities resolve from the identity map or the
   per-entity second-level cache, and any unresolvable id discards the whole cached list and re-queries.

@@ -39,8 +39,16 @@ Articulate still provides the expected ORM foundations: attributes, repositories
 ## Quick Start
 
 ```php
+<?php
+
+require 'vendor/autoload.php';
+
+use Articulate\Attributes\Entity;
+use Articulate\Attributes\Indexes\PrimaryKey;
+use Articulate\Attributes\Property;
 use Articulate\Connection;
 use Articulate\Modules\EntityManager\EntityManager;
+use Articulate\Modules\Repository\RepositoryFactory;
 
 #[Entity]
 class User
@@ -57,6 +65,7 @@ class User
 
 $connection = new Connection('mysql:host=127.0.0.1;dbname=myapp', 'user', 'password');
 $em = new EntityManager($connection);
+$em->setRepositoryFactory(new RepositoryFactory($em));
 
 $user = new User();
 $user->name = 'Jane';
@@ -162,9 +171,13 @@ $auth->validate($loginUser->login, $loginUser->password);
 
 // persist() and remove() throw ReadOnlyEntityException:
 $em->persist($loginUser); // throws
+
+// So does flush() after a change:
+$loginUser->login = 'other';
+$em->flush(); // throws, nothing is written
 ```
 
-`ReadOnlyEntityException` is thrown at `persist()` and `remove()` — before any SQL is built.
+`ReadOnlyEntityException` is thrown at `persist()` and `remove()`, and at `flush()` when a read-only entity has changed columns or a changed owning-side many-to-many collection. No write SQL runs and `preUpdate` is not called for it. Unchanged read-only entities flush normally.
 
 ### Optimistic Locking
 

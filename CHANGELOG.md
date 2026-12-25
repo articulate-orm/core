@@ -50,6 +50,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   data until TTL. Ids are now canonicalized to the primary-key property's type before keying.
 - `SecondLevelCache::setMany()` fetches all items with one `getItems()` call instead of one
   `getItem()` per row, cutting a `cacheable()` miss from N+1 to a constant number of round trips.
+- **Fixed:** on PostgreSQL, a migration's `down()` restored a `nextval(...)` default as a quoted string. It
+  now restores the expression, and re-creates the sequence first when a dropped column is being
+  restored. The re-created sequence starts at 1 and is not owned by the column.
 
 ## [2.0.0]
 

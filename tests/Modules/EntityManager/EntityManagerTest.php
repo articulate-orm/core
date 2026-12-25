@@ -10,7 +10,6 @@ use Articulate\Connection;
 use Articulate\Modules\EntityManager\DeferredImplicitStrategy;
 use Articulate\Modules\EntityManager\EntityManager;
 use Articulate\Modules\EntityManager\EntityState;
-use Articulate\Modules\EntityManager\Proxy\ProxyInterface;
 use Articulate\Modules\EntityManager\UnitOfWork;
 use Articulate\Modules\QueryBuilder\QueryBuilder;
 use Articulate\Schema\EntityMetadataRegistry;
@@ -177,10 +176,10 @@ class EntityManagerTest extends TestCase {
 
     public function testGetReferenceReturnsProxy(): void
     {
-        // getReference should return a proxy object
+        // getReference should return an instance of the entity class
         $proxy = $this->entityManager->getReference(TestEntity::class, 1);
 
-        $this->assertInstanceOf(ProxyInterface::class, $proxy);
+        $this->assertInstanceOf(TestEntity::class, $proxy);
     }
 
     public function testRefreshThrowsExceptionWithMockConnection(): void

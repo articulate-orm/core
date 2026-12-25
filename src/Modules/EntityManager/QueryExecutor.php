@@ -668,6 +668,10 @@ class QueryExecutor {
      */
     public function syncManyToMany(object $entity, bool $dirtyOnly = false, bool $isInsert = false): void
     {
+        if (ReflectionCache::getClass($entity::class)->isUninitializedLazyObject($entity)) {
+            return;
+        }
+
         $metadata = $this->entityMetadataCache[$entity::class] ??= new EntityMetadata($entity::class);
 
         foreach ($metadata->getRelations() as $propName => $relation) {

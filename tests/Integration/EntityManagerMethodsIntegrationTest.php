@@ -5,7 +5,6 @@ namespace Articulate\Tests\Integration;
 use Articulate\Connection;
 use Articulate\Exceptions\EntityNotFoundException;
 use Articulate\Modules\EntityManager\EntityManager;
-use Articulate\Modules\EntityManager\Proxy\ProxyInterface;
 use Articulate\Tests\AbstractTestCase;
 use Articulate\Tests\DatabaseTestTrait;
 use Articulate\Tests\Modules\DatabaseSchemaComparator\TestEntities\TestEntity;
@@ -61,9 +60,8 @@ class EntityManagerMethodsIntegrationTest extends AbstractTestCase {
 
         $proxy = $entityManager->getReference(TestEntity::class, 1);
 
-        $this->assertInstanceOf(ProxyInterface::class, $proxy);
-        $this->assertFalse($proxy->isProxyInitialized());
-        $this->assertEquals(1, $proxy->getProxyIdentifier());
+        $this->assertInstanceOf(TestEntity::class, $proxy);
+        $this->assertEquals(1, $proxy->id);
     }
 
     #[DataProvider('databaseProvider')]

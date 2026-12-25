@@ -44,6 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rows, because the collections were already marked clean. A failed `flush()` now leaves collections
   with their pending changes and takes back the IDs it generated (a `readonly` ID cannot be reset).
   A rollback of your own transaction after `flush()` returned is still not visible to the ORM.
+- **Fixed:** on PostgreSQL, a column default of `''`, one containing a single quote, or a multi-line one
+  was read back with its cast or doubled quotes, so `articulate:diff` and `articulate:validate` reported
+  drift forever and the generated `down()` restored the wrong default.
 
 ## [2.1.0]
 

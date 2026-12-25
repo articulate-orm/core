@@ -166,6 +166,7 @@ class EntityManager {
                 $unitOfWork->assertNoInvalidReferences(
                     fn (object $entity): EntityState => $this->unitOfWorkRegistry->getEntityState($entity)
                 );
+                $unitOfWork->assertNoReadOnlyWrites();
             }
 
             $aggregatedChanges = $this->changeAggregator->aggregateChanges($unitOfWorks);

@@ -10,6 +10,11 @@ interface DatabaseSchemaReaderInterface {
 
     public function getTables(): array;
 
+    /**
+     * @return string[]
+     */
+    public function getPrimaryKeyColumns(string $tableName): array;
+
     public function getTableIndexes(string $tableName): array;
 
     public function getTableForeignKeys(string $tableName): array;

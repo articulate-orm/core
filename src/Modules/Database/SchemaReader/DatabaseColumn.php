@@ -11,13 +11,18 @@ class DatabaseColumn {
 
     public readonly string $phpType;
 
+    public readonly string $fullType;
+
     public function __construct(
         public readonly string $name,
         string $type,
         public readonly bool $isNullable,
         public readonly ?string $defaultValue,
         private readonly TypeRegistry $typeRegistry = new TypeRegistry(),
+        public readonly bool $isAutoIncrement = false,
     ) {
+        $this->fullType = $type;
+
         // Handle parameterized types like VARCHAR(255), NUMERIC(10,2)
         if (preg_match('/^(\w+)\(([^)]+)\)$/', $type, $matches)) {
             $baseType = $matches[1];

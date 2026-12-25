@@ -71,7 +71,10 @@ class PostgresqlMigrationGenerator extends AbstractMigrationGenerator implements
         }
 
         if ($compareResult->operation === CompareResult::OPERATION_DELETE) {
-            $stmts = [$this->generateCreateTableFromRollback($compareResult)];
+            $stmts = [
+                ...$this->generateSequenceRestores($compareResult),
+                $this->generateCreateTableFromRollback($compareResult),
+            ];
             foreach ($compareResult->indexes as $index) {
                 if ($index->operation === CompareResult::OPERATION_DELETE) {
                     $stmts[] = $this->buildCreateIndex($index, $compareResult->name);
@@ -276,7 +279,7 @@ class PostgresqlMigrationGenerator extends AbstractMigrationGenerator implements
     }
 
     /**
-     * A SERIAL sequence is dropped together with its column, so restoring the column needs it back.
+     * A SERIAL sequence is dropped together with its column or table, so restoring either needs it back.
      *
      * @return string[]
      */

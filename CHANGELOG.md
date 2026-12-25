@@ -48,6 +48,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Fixed:** on PostgreSQL, a column default of `''`, one containing a single quote, or a multi-line one
   was read back with its cast or doubled quotes, so `articulate:diff` and `articulate:validate` reported
   drift forever and the generated `down()` restored the wrong default.
+- **Fixed:** `down()` recreated a dropped table without any columns. It now restores columns, primary key,
+  indexes, single-column foreign keys with their `ON DELETE` rule, and MySQL `AUTO_INCREMENT`. Restored
+  and reverted columns also keep their length and precision, and `CURRENT_TIMESTAMP` / `now()` defaults are
+  no longer quoted. `DatabaseSchemaReaderInterface` gains
+  `getPrimaryKeyColumns()`; custom implementations must add it.
+- **Fixed:** on PostgreSQL, `articulate:diff` dropped the sequence default of a `SERIAL` key mapped without
+  a default, breaking inserts.
 
 ## [2.1.0]
 

@@ -41,7 +41,8 @@ class MySqlSchemaReader implements DatabaseSchemaReaderInterface {
                     $columnInfo['Type'],
                     $columnInfo['Null'] !== 'NO',
                     $columnInfo['Default'],
-                    $typeRegistry
+                    $typeRegistry,
+                    str_contains($columnInfo['Extra'] ?? '', 'auto_increment')
                 );
             }
         } catch (PDOException $e) {
@@ -60,6 +61,11 @@ class MySqlSchemaReader implements DatabaseSchemaReaderInterface {
         $stmt = $this->connection->executeQuery("SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name != 'migrations'");
 
         return $stmt->fetchAll(PDO::FETCH_COLUMN);
+    }
+
+    public function getPrimaryKeyColumns(string $tableName): array
+    {
+        return $this->getTableIndexes($tableName)['PRIMARY']['columns'] ?? [];
     }
 
     public function getTableIndexes(string $tableName): array
@@ -94,14 +100,19 @@ class MySqlSchemaReader implements DatabaseSchemaReaderInterface {
     {
         $query = '
             SELECT
-                constraint_name,
-                column_name,
-                referenced_table_name,
-                referenced_column_name
-            FROM information_schema.KEY_COLUMN_USAGE
-            WHERE table_schema = DATABASE()
-              AND table_name = :table
-              AND referenced_table_name IS NOT NULL
+                k.constraint_name,
+                k.column_name,
+                k.referenced_table_name,
+                k.referenced_column_name,
+                r.delete_rule
+            FROM information_schema.KEY_COLUMN_USAGE k
+            JOIN information_schema.REFERENTIAL_CONSTRAINTS r
+              ON r.constraint_schema = k.constraint_schema
+              AND r.constraint_name = k.constraint_name
+              AND r.table_name = k.table_name
+            WHERE k.table_schema = DATABASE()
+              AND k.table_name = :table
+              AND k.referenced_table_name IS NOT NULL
         ';
 
         $statement = $this->connection->executeQuery($query, ['table' => $tableName]);
@@ -120,6 +131,7 @@ class MySqlSchemaReader implements DatabaseSchemaReaderInterface {
                     'referencedColumns' => [],
                     'column' => $column,
                     'referencedColumn' => $referencedColumn,
+                    'onDelete' => $this->normalizeDeleteRule($row),
                 ];
             }
             $foreignKeys[$name]['columns'][] = $column;
@@ -139,6 +151,16 @@ class MySqlSchemaReader implements DatabaseSchemaReaderInterface {
         $isUnique = $this->isUniqueIndex($normalized);
 
         return [$indexName, $columnName, $isUnique];
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private function normalizeDeleteRule(array $row): ?string
+    {
+        $rule = array_change_key_case($row, CASE_LOWER)['delete_rule'] ?? null;
+
+        return $rule === 'NO ACTION' ? null : $rule;
     }
 
     private function normalizeForeignKeyRow(array $row): array

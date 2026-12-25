@@ -78,8 +78,9 @@ $user = $em->getRepository(User::class)->find($user->id);
 2. **Read-only entities** — `#[Entity(tableName: 'user', readOnly: true)]`
    when a context-bounded class intentionally omits required/non-nullable
    columns from that table. `find()`/`QueryBuilder` work normally;
-   `persist()`/`remove()` throw `ReadOnlyEntityException` before any SQL
-   runs.
+   `persist()`/`remove()` throw `ReadOnlyEntityException`, and so does
+   `flush()` when a read-only entity has changed columns or a changed
+   owning-side many-to-many collection. No write SQL runs.
 
 3. **Optimistic locking is per-class, not per-table.** Use `#[Version]` on
    the one class that should bump/check a version column. If a *sibling*

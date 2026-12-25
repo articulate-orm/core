@@ -287,11 +287,33 @@ class UnitOfWork implements ManagedEntityStoreInterface {
         $this->entityStates[$entity] = EntityState::MANAGED;
         $this->entitiesByOid[$oid] = $entity;
         $this->changeTrackingStrategy->trackEntity($entity, $data);
+    }
 
-        // The raw row never compares equal to converted values (DateTime, bool), which would
-        // make an untouched read-only entity look dirty.
-        if (!$entity instanceof ProxyInterface && $this->isReadOnly($entity)) {
+    /**
+     * Registers an entity just hydrated from a row. The snapshot is taken from the object: raw row
+     * values never compare equal to converted ones (DateTime, bool).
+     *
+     * @param array<string, mixed> $row
+     */
+    public function registerLoaded(object $entity, array $row): void
+    {
+        $this->registerManaged($entity, $row);
+
+        if (!$entity instanceof ProxyInterface) {
             $this->changeTrackingStrategy->refreshSnapshot($entity);
+        }
+    }
+
+    /**
+     * For callers that may run after the hydrator already registered the entity. Snapshotting
+     * again would absorb changes made by postLoad.
+     *
+     * @param array<string, mixed> $row
+     */
+    public function ensureLoaded(object $entity, array $row): void
+    {
+        if ($this->getEntityState($entity) !== EntityState::MANAGED) {
+            $this->registerLoaded($entity, $row);
         }
     }
 

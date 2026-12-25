@@ -76,7 +76,7 @@ class EntityRefreshService {
             $this->updateEntityProperties($entity, $freshData, $metadata);
         }
 
-        $this->unitOfWorkRegistry->active()->registerManaged($entity, $freshData);
+        $this->unitOfWorkRegistry->active()->registerLoaded($entity, $freshData);
     }
 
     private function updateEntityProperties(object $entity, array $data, EntityMetadata $metadata): void

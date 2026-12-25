@@ -3,8 +3,10 @@
 namespace Articulate\Modules\EntityManager;
 
 use Articulate\Attributes\Reflection\ReflectionProperty;
+use Articulate\Attributes\Reflection\ReflectionRelation;
 use Articulate\Modules\EntityManager\Proxy\ProxyInterface;
 use Articulate\Schema\EntityMetadataRegistry;
+use Articulate\Utils\ReflectionCache;
 
 class DeferredImplicitStrategy implements ChangeTrackingStrategy {
     private array $originalData = [];
@@ -52,9 +54,7 @@ class DeferredImplicitStrategy implements ChangeTrackingStrategy {
 
     private function extractEntityData(object $entity): array
     {
-        $entityClass = $entity instanceof ProxyInterface
-            ? $entity->getProxyEntityClass()
-            : $entity::class;
+        $entityClass = $this->getEntityClass($entity);
         $metadata = $this->metadataRegistry->getMetadata($entityClass);
 
         $data = [];
@@ -71,7 +71,52 @@ class DeferredImplicitStrategy implements ChangeTrackingStrategy {
             $data[$columnName] = $currentValue;
         }
 
+        foreach ($metadata->getRelations() as $propertyName => $relation) {
+            if (!$relation instanceof ReflectionRelation || !$relation->isOwningSide()) {
+                continue;
+            }
+
+            $property = ReflectionCache::getProperty($entity::class, $propertyName);
+            $property->setAccessible(true);
+
+            if (!$property->isInitialized($entity)) {
+                continue;
+            }
+
+            $related = $property->getValue($entity);
+
+            if ($relation->isMorphTo()) {
+                $data[$relation->getMorphTypeColumnName()] = $related === null ? null : $this->getEntityClass($related);
+                $data[$relation->getMorphIdColumnName()] = $this->getReferenceValue($related);
+            } elseif ($relation->isForeignKeyRequired()) {
+                $data[$relation->getColumnName()] = $this->getReferenceValue($related);
+            }
+        }
+
         return $data;
+    }
+
+    private function getEntityClass(object $entity): string
+    {
+        return $entity instanceof ProxyInterface ? $entity->getProxyEntityClass() : $entity::class;
+    }
+
+    private function getReferenceValue(?object $related): mixed
+    {
+        if ($related === null) {
+            return null;
+        }
+
+        if ($related instanceof ProxyInterface) {
+            return $related->getProxyIdentifier();
+        }
+
+        $metadata = $this->metadataRegistry->getMetadata($related::class);
+        $primaryKey = $metadata->getPrimaryKeyColumns()[0] ?? null;
+        $propertyName = $primaryKey === null ? null : $metadata->getPropertyNameForColumn($primaryKey);
+        $id = $propertyName === null ? null : $metadata->getProperties()[$propertyName]->getValue($related);
+
+        return $id ?? new PendingReference($related);
     }
 
     private function getPropertyValue(object $entity, ReflectionProperty $property): mixed
@@ -86,6 +131,11 @@ class DeferredImplicitStrategy implements ChangeTrackingStrategy {
         }
         if ($value instanceof \UnitEnum) {
             return $value->name;
+        }
+
+        // Copied so that changing a mutable object in place still differs from the snapshot.
+        if (is_object($value) && (new \ReflectionObject($value))->isCloneable()) {
+            return clone $value;
         }
 
         return $value;
@@ -115,6 +165,11 @@ class DeferredImplicitStrategy implements ChangeTrackingStrategy {
     {
         // Objects (DateTime, UUID/Point value objects, ...) rarely keep identity across
         // reassignment; compare by value here, keep === for scalars to avoid type-juggling.
+        // == ignores the time zone, which changes what gets written.
+        if ($original instanceof \DateTimeInterface && $current instanceof \DateTimeInterface) {
+            return $original->format('Y-m-d H:i:s.uP') === $current->format('Y-m-d H:i:s.uP');
+        }
+
         if (is_object($original) && is_object($current)) {
             return $original == $current;
         }

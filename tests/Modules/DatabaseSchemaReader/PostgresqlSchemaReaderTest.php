@@ -10,6 +10,7 @@ use Articulate\Tests\AbstractTestCase;
 use PDOException;
 use PDOStatement;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 class PostgresqlSchemaReaderTest extends AbstractTestCase {
     private PostgresqlSchemaReader $reader;
@@ -388,6 +389,43 @@ class PostgresqlSchemaReaderTest extends AbstractTestCase {
             $result = $method->invoke($this->reader, $input);
             $this->assertEquals($expected, $result, 'Failed for input: ' . var_export($input, true));
         }
+    }
+
+    #[AllowMockObjectsWithoutExpectations]
+    #[DataProvider('columnDefaultProvider')]
+    public function testGetTableColumnsNormalizesDefaultValue(string $columnDefault, string $expected): void
+    {
+        $this->mockStatement->method('fetchAll')
+            ->willReturn([
+                [
+                    'column_name' => 'title',
+                    'data_type' => 'character varying',
+                    'is_nullable' => 'NO',
+                    'column_default' => $columnDefault,
+                    'character_maximum_length' => 120,
+                    'numeric_precision' => null,
+                    'numeric_scale' => null,
+                ],
+            ]);
+        $this->mockConnection->method('executeQuery')->willReturn($this->mockStatement);
+
+        $this->assertSame($expected, $this->reader->getTableColumns('documents')[0]->defaultValue);
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function columnDefaultProvider(): array
+    {
+        return [
+            'empty string' => ["''::character varying", ''],
+            'single quote' => ["'it''s'::text", "it's"],
+            'only a single quote' => ["''''::text", "'"],
+            'multi-line' => ["'first\nsecond'::text", "first\nsecond"],
+            'ordinary string' => ["'draft'::character varying", 'draft'],
+            'nextval' => ["nextval('documents_id_seq'::regclass)", "nextval('documents_id_seq')"],
+            'expression is left alone' => ["'a'::text || 'b'::text", "'a'::text || 'b'::text"],
+        ];
     }
 
     #[AllowMockObjectsWithoutExpectations]

@@ -7,7 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- New `QueryBuilder::cacheable(?int $ttl = null)`: opt a query into the collection (query-region)
+- **Fixed:** `flush()` wrote changes made to `readOnly` entities, including changed owning-side
+  many-to-many collections. It now throws `ReadOnlyEntityException` before any `preUpdate` callback
+  or write, and keeps throwing until the change is reverted or the entity is detached or cleared.
+  `persist()` and `remove()` now reject lazy proxies of read-only entities too.
+- **Fixed:** after an insert, `find()` and `QueryBuilder` returned a second instance of the same row,
+  so changes to one of the two could be lost. They now return the inserted instance. It is not
+  re-read from the database: values the database filled in (column defaults, triggers) and relations
+  you did not assign are not loaded; call `refresh()` for column values. Inside a caller-owned
+  transaction the entity stays in the identity map even if you roll back after `flush()`.
+- **Fixed:** the Quick Start in `README.md` and `AI.md` now sets a `RepositoryFactory`, and the
+  "No RepositoryFactory configured" message shows the call.
+- **Fixed:** entities with `DateTime` or bool columns looked changed as soon as they were loaded,
+  causing needless `UPDATE`s, `preUpdate` calls and `#[Version]` bumps. An entity is now dirty only
+  when what it would write differs from what was loaded, including a mutable value changed in place.
+  A change made by `postLoad` still counts as a change.
+- **Fixed:** changing only a to-one relation of a loaded entity was not written. It now is, including
+  setting it to `null`.
+- **Fixed:** a table named after a reserved word (`user`, `order`) caused a syntax error. The name is
+  now quoted in generated SQL. Column references you write yourself (`user.id`) are not rewritten.
+- **Fixed:** on PostgreSQL, a migration's `down()` restored a `nextval(...)` default as a quoted string. It
+  now restores the expression, and re-creates the sequence first when a dropped column is being
+  restored. The re-created sequence starts at 1 and is not owned by the column.
+- **Fixed:** `articulate:diff` reversed the statements within one table's `down()` as well as the table
+  order, so a multi-statement PostgreSQL rollback ran backwards.
+- **Fixed:** on PostgreSQL, a column default of `''`, one containing a single quote, or a multi-line one
+  was read back with its cast or doubled quotes, so `articulate:diff` and `articulate:validate` reported
+  drift forever and the generated `down()` restored the wrong default.
+
+## [2.1.0]
+
+- New `QueryBuilder::cacheable(?int $ttl = null, array $dependsOn = [], ?string $name = null)`: opt a query into the collection (query-region)
   second-level cache. The matched id-list is cached; entities resolve from the identity map or the
   per-entity second-level cache, and any unresolvable id discards the whole cached list and re-queries.
   Silent no-op without a configured `secondLevelCache` pool, for `lock()` queries, aggregates,
@@ -20,7 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   inserts, entity updates, merged updates, hard deletes and soft deletes. A cached id-list is keyed
   by its root table's generation, so any such write makes it stop matching, including an update that
   moves a row into or out of the cached predicate and a merged update across sibling slices.
-  `QueryBuilder` DML and raw SQL do not invalidate yet. Design:
+  Raw SQL does not invalidate by itself. Design:
   [ADR-0003](https://articulate-orm.github.io/reference/adr-0003-collection-cache-table-generation-invalidation/).
 - Joined tables are dependency tables of a `cacheable()` query: the key folds in the generation of
   every table reached via `join`/`leftJoin`/`rightJoin`/`crossJoin` (alias stripped, self-join counted
@@ -39,6 +69,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (inserts, pivot-data updates, deletes). A cached list joining a mapping table is invalidated.
 - **Fixed:** an entity query with joins now qualifies its default column list with the FROM table or
   alias, so columns shared with a joined table (or a self-join) are no longer ambiguous.
+- `QueryBuilder` `insert()`/`update()`/`delete()` bump the target table's generation.
+- `cacheable(name:)` gives a cached list its own generation; `EntityManager::invalidateCacheNames()`
+  drops every list cached under a name, and `invalidateTables()` covers writes the ORM never sees
+  (raw SQL, another process).
+- Schema prefixes are ignored when keying table generations, so `shop.products` is invalidated by a
+  write to `products`.
+- **Fixed:** `DateTime` and array values are converted on insert and update, and `DateTimeImmutable`
+  properties are hydrated as `DateTimeImmutable`.
+- **Fixed:** a plain array assigned to an owning-side many-to-many relation of a new entity wrote no
+  pivot rows.
 - All collection-cache keys (`l2q_`, `l2qgen_`) contain only PSR-6-safe characters (no `:`), so
   strict pools such as Symfony Cache accept them.
 - `symfony/cache` added as a dev dependency (PSR-6 key validation in tests).
@@ -50,11 +90,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   data until TTL. Ids are now canonicalized to the primary-key property's type before keying.
 - `SecondLevelCache::setMany()` fetches all items with one `getItems()` call instead of one
   `getItem()` per row, cutting a `cacheable()` miss from N+1 to a constant number of round trips.
-- **Fixed:** on PostgreSQL, a migration's `down()` restored a `nextval(...)` default as a quoted string. It
-  now restores the expression, and re-creates the sequence first when a dropped column is being
-  restored. The re-created sequence starts at 1 and is not owned by the column.
-- **Fixed:** `articulate:diff` reversed the statements within one table's `down()` as well as the table
-  order, so a multi-statement PostgreSQL rollback ran backwards.
 
 ## [2.0.0]
 

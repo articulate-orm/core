@@ -300,6 +300,28 @@ class EntityMetadata {
     }
 
     /**
+     * The columns a load has to fetch: properties plus the keys of owning-side relations,
+     * without which eager relations hydrate as null and lazy ones cannot build a reference.
+     *
+     * @return string[]
+     */
+    public function getSelectColumnNames(): array
+    {
+        $columnNames = $this->getColumnNames();
+
+        foreach ($this->getColumnRelations() as $relation) {
+            if ($relation->isMorphTo()) {
+                $columnNames[] = $relation->getMorphTypeColumnName();
+                $columnNames[] = $relation->getMorphIdColumnName();
+            } elseif ($relation->isOwningSide()) {
+                $columnNames[] = $relation->getColumnName();
+            }
+        }
+
+        return array_values(array_unique($columnNames));
+    }
+
+    /**
      * Check if this entity is soft-deleteable.
      */
     public function isSoftDeleteable(): bool

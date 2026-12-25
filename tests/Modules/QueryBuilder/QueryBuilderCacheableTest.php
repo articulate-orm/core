@@ -529,6 +529,9 @@ class QueryBuilderCacheableTest extends DatabaseTestCase {
         $this->createPetTable($connection, $databaseName);
         $this->setCurrentDatabase($connection, $databaseName);
 
+        $connection->executeQuery('DROP TABLE IF EXISTS qb_cache_owners');
+        $connection->executeQuery('CREATE TABLE qb_cache_owners (id INT PRIMARY KEY, name VARCHAR(255) NOT NULL)');
+        $connection->executeQuery("INSERT INTO qb_cache_owners (id, name) VALUES (7, 'ann')");
         $connection->executeQuery('INSERT INTO qb_cache_pets (name, owner_id) VALUES (?, ?)', ['Rex', 7]);
         $id = (int) $connection->lastInsertId($databaseName === 'pgsql' ? 'qb_cache_pets_id_seq' : null);
 
@@ -546,7 +549,9 @@ class QueryBuilderCacheableTest extends DatabaseTestCase {
         $result = $em->createQueryBuilder(QbCachePet::class)->cacheable()->getResult();
 
         $this->assertSame('Rex', $result[0]->name);
-        $this->assertSame(1, $logger->selectCount);
+        $this->assertSame('ann', $result[0]->owner->name);
+        // The pet and its eager owner, once each; the second query is served from the cache.
+        $this->assertSame(2, $logger->selectCount);
     }
 
     private function createPetTable(Connection $connection, string $databaseName): void

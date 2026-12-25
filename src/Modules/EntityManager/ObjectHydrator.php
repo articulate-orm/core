@@ -27,7 +27,7 @@ class ObjectHydrator implements HydratorInterface {
 
     private TypeRegistry $typeRegistry;
 
-    /** @var array<string, true> Classes currently being hydrated (cycle guard) */
+    /** @var array<string, array<string, object>> Entities being hydrated, by class and ID (cycle guard) */
     private array $hydrating = [];
 
     public function __construct(
@@ -235,7 +235,9 @@ class ObjectHydrator implements HydratorInterface {
         $em = null;
 
         $entityClass = $entity::class;
-        $this->hydrating[$entityClass] = true;
+        $primaryKey = $metadata->getPrimaryKeyColumns()[0] ?? null;
+        $id = (string) ($primaryKey === null ? '' : $data[$primaryKey] ?? '');
+        $this->hydrating[$entityClass][$id] = $entity;
 
         try {
             foreach ($metadata->getRelations() as $relationName => $relation) {
@@ -263,6 +265,18 @@ class ObjectHydrator implements HydratorInterface {
                 // If the target entity is already being hydrated up the call stack, force lazy to break the cycle.
                 $targetEntity = $relation->getTargetEntity();
                 $cycleDetected = $targetEntity !== null && isset($this->hydrating[$targetEntity]);
+
+                // A back-reference to an entity still being hydrated: it is not in the identity map
+                // yet, so asking for it would create a second instance of the row.
+                if ($cycleDetected && $relation instanceof ReflectionRelation && $relation->isOwningSide() && !$relation->isMorphTo()) {
+                    $parent = $this->hydrating[$targetEntity][(string) ($data[$relation->getColumnName()] ?? '')] ?? null;
+
+                    if ($parent !== null) {
+                        $prop->setValue($entity, $parent);
+
+                        continue;
+                    }
+                }
 
                 if (!$cycleDetected && (!$relation->isLazy() || in_array($relationName, $with, true) || $isMappingCollectionType)) {
                     // Eager: load relation immediately.
@@ -333,7 +347,11 @@ class ObjectHydrator implements HydratorInterface {
                 }
             }
         } finally {
-            unset($this->hydrating[$entityClass]);
+            unset($this->hydrating[$entityClass][$id]);
+
+            if (($this->hydrating[$entityClass] ?? []) === []) {
+                unset($this->hydrating[$entityClass]);
+            }
         }
     }
 

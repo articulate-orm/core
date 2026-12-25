@@ -8,7 +8,6 @@ use Articulate\Modules\Cache\CollectionCacheInterface;
 use Articulate\Modules\QueryBuilder\Filter\FilterCollection;
 use Articulate\Modules\QueryBuilder\QueryBuilder;
 use Articulate\Schema\CachedEntityResolverInterface;
-use Articulate\Schema\EntityMetadata;
 use Articulate\Schema\EntityMetadataRegistry;
 use Articulate\Schema\HydratorInterface;
 use Articulate\Utils\ReflectionCache;
@@ -85,7 +84,7 @@ class EntityReadService implements CachedEntityResolverInterface {
         }
 
         $qb = $this->createQueryBuilder($class)
-            ->select(...$this->getSelectColumnsForEntity($metadata))
+            ->select(...$metadata->getSelectColumnNames())
             ->from($metadata->getTableName())
             ->where($primaryKeyColumns[0], $id)
             ->limit(1);
@@ -115,7 +114,7 @@ class EntityReadService implements CachedEntityResolverInterface {
         $metadata = $this->metadataRegistry->getMetadata($class);
 
         $qb = $this->createQueryBuilder($class)
-            ->select(...$this->getSelectColumnsForEntity($metadata))
+            ->select(...$metadata->getSelectColumnNames())
             ->from($metadata->getTableName());
 
         $statement = $this->connection->executeQuery($qb->getSQL(), $qb->getParameters());
@@ -308,26 +307,5 @@ class EntityReadService implements CachedEntityResolverInterface {
                 );
             }
         }
-    }
-
-    /**
-     * @return string[]
-     */
-    public function getSelectColumnsForEntity(EntityMetadata $metadata): array
-    {
-        $columnNames = $metadata->getColumnNames();
-
-        foreach ($metadata->getColumnRelations() as $relation) {
-            if ($relation->isMorphTo()) {
-                $columnNames[] = $relation->getMorphTypeColumnName();
-                $columnNames[] = $relation->getMorphIdColumnName();
-            } elseif ($relation->isOwningSide() && $relation->getColumnName() !== null && !in_array($relation->getColumnName(), $columnNames, true)) {
-                // Owning-side FK columns: eager relations load from them without an extra SELECT,
-                // lazy ones build their reference from them.
-                $columnNames[] = $relation->getColumnName();
-            }
-        }
-
-        return $columnNames;
     }
 }

@@ -75,11 +75,15 @@ abstract class AbstractMigrationGenerator {
             $parts[] = 'NOT NULL';
         }
         if ($column->defaultValue !== null) {
-            $escaped = str_replace("'", "''", $column->defaultValue);
-            $parts[] = "DEFAULT '" . $escaped . "'";
+            $parts[] = 'DEFAULT ' . $this->formatDefaultValue($column->defaultValue);
         }
 
         return implode(' ', $parts);
+    }
+
+    protected function formatDefaultValue(string $defaultValue): string
+    {
+        return "'" . str_replace("'", "''", $defaultValue) . "'";
     }
 
     protected function foreignKeyDefinition(ForeignKeyCompareResult $foreignKey, bool $withAdd = true): string

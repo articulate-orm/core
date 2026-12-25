@@ -57,6 +57,18 @@ class ErKeyOnlyOwner {
 }
 
 #[Entity(tableName: 'er_items')]
+class ErLazyItem {
+    #[PrimaryKey]
+    public ?int $id = null;
+
+    #[Property]
+    public string $title;
+
+    #[ManyToOne(targetEntity: ErOwner::class, column: 'owner_id', nullable: true, lazy: true)]
+    public ?ErOwner $owner = null;
+}
+
+#[Entity(tableName: 'er_items')]
 class ErItem {
     #[PrimaryKey]
     public ?int $id = null;
@@ -244,5 +256,29 @@ class EntityReferenceTest extends DatabaseTestCase {
         $reference = $em->getReference(ErKeyOnlyOwner::class, 1);
 
         $this->assertSame([], $em->getActiveUnitOfWork()->getEntityChangeSet($reference));
+    }
+
+    #[DataProvider('databaseProvider')]
+    public function testLazyManyToOneLoadsOnFirstRead(string $databaseName): void
+    {
+        $connection = $this->prepare($databaseName);
+        $connection->executeQuery("INSERT INTO er_items (id, title, owner_id) VALUES (1, 'one', 1), (2, 'two', 2)");
+
+        foreach ([
+            static fn (EntityManager $em) => $em->find(ErLazyItem::class, 1),
+            static fn (EntityManager $em) => $em->findAll(ErLazyItem::class)[0],
+        ] as $load) {
+            $em = new EntityManager($connection);
+            $item = $load($em);
+
+            $this->assertNotNull($item->owner);
+            $this->assertFalse($this->isLoaded($item->owner));
+            $this->assertSame([], $em->getActiveUnitOfWork()->getEntityChangeSet($item));
+            $this->assertSame('ann', $item->owner->name);
+        }
+
+        $item->title = 'renamed';
+        $em->flush();
+        $this->assertEquals(1, $connection->executeQuery('SELECT owner_id FROM er_items WHERE id = 1')->fetchColumn());
     }
 }

@@ -321,9 +321,9 @@ class EntityReadService implements CachedEntityResolverInterface {
             if ($relation->isMorphTo()) {
                 $columnNames[] = $relation->getMorphTypeColumnName();
                 $columnNames[] = $relation->getMorphIdColumnName();
-            } elseif (!$relation->isLazy() && $relation->isOwningSide() && $relation->getColumnName() !== null && !in_array($relation->getColumnName(), $columnNames, true)) {
-                // Include FK column for eager owning-side relations so Fallback 1 in getForeignKeyValue
-                // can resolve the FK from the already-fetched row without an extra SELECT.
+            } elseif ($relation->isOwningSide() && $relation->getColumnName() !== null && !in_array($relation->getColumnName(), $columnNames, true)) {
+                // Owning-side FK columns: eager relations load from them without an extra SELECT,
+                // lazy ones build their reference from them.
                 $columnNames[] = $relation->getColumnName();
             }
         }

@@ -26,6 +26,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   setting it to `null`.
 - **Fixed:** a table named after a reserved word (`user`, `order`) caused a syntax error. The name is
   now quoted in generated SQL. Column references you write yourself (`user.id`) are not rewritten.
+- **Changed:** `getReference()` returns a PHP lazy object, an instance of the entity class itself,
+  instead of a generated proxy. It is no longer a `ProxyInterface`; check for an unloaded one with
+  `ReflectionClass::isUninitializedLazyObject()`. A missing row throws `EntityNotFoundException` on
+  the first access to anything but the primary key. Composite primary keys are rejected.
+- **Fixed:** the old reference could not be read, written or used as a foreign key, and made every
+  later `flush()` throw.
+- **Fixed:** a `lazy: true` `ManyToOne` or owning `OneToOne` was `null` on entities loaded with
+  `find()` and `findAll()`.
 
 ## [2.1.0]
 

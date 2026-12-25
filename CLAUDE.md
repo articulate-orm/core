@@ -118,7 +118,9 @@ Four hydrators in `src/Modules/EntityManager/Hydrators/`:
 
 ### Proxy System
 
-`ProxyGenerator` generates PHP proxy classes at runtime for lazy loading. Proxies intercept property access and trigger `LazyLoadingHydrator`. Generated proxies cached in configured proxy directory.
+`getReference()`, and with it lazy owning-side relations, returns a PHP native lazy ghost: an instance of the entity class that loads on first access to anything but the primary key. Code walking managed entities must check `isUninitializedLazyObject()` before reading properties, or it loads them.
+
+`ProxyGenerator` generates PHP proxy classes at runtime for the remaining lazy cases (`createLazyReference()` and inverse single relations). Proxies intercept property access and trigger `LazyLoadingHydrator`. Generated proxies cached in configured proxy directory.
 
 ## Coding Conventions
 

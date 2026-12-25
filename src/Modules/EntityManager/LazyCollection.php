@@ -147,6 +147,27 @@ class LazyCollection extends Collection {
         return parent::getRemovedItems();
     }
 
+    public function captureChanges(): \Closure
+    {
+        $restoreTracked = parent::captureChanges();
+        $additions = $this->pendingAdditions;
+        $removals = $this->pendingRemovals;
+
+        return function () use ($restoreTracked, $additions, $removals): void {
+            $restoreTracked();
+
+            if ($this->initialized) {
+                $this->addedItems = [...$additions, ...$this->addedItems];
+                $this->removedItems = [...$removals, ...$this->removedItems];
+
+                return;
+            }
+
+            $this->pendingAdditions = [...$additions, ...$this->pendingAdditions];
+            $this->pendingRemovals = [...$removals, ...$this->pendingRemovals];
+        };
+    }
+
     public function markClean(): self
     {
         parent::markClean();

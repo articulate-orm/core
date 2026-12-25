@@ -215,6 +215,8 @@ Backed enums persist their backing value, pure enums their case name. `TypeRegis
 
 `Connection::transactional(callable, maxRetries, baseDelayMs)` runs work in a transaction and retries on deadlock / serialization failure (SQLSTATE 40001/40P01, MySQL 1213/1205) with exponential backoff; nested calls run in the caller's transaction without committing. Savepoints: `createSavepoint`/`releaseSavepoint`/`rollbackToSavepoint`. `flush()` does **not** auto-retry — wire `transactional()` at the call site if you need it.
 
+A `flush()` that throws leaves entities as they were before it: `QueryExecutor` records how to revert each generated ID and collection `markClean()` (and `VersionedRowWrite` its version bump). Anything new that a write changes on an entity must register a revert too. A caller rollback after `flush()` returned is not covered.
+
 ## Safe-Change Rules
 
 CLAUDE.md and README.md should be kept up-to-date with the codebase.

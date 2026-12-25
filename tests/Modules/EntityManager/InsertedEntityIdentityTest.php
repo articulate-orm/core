@@ -143,9 +143,10 @@ class InsertedEntityIdentityTest extends DatabaseTestCase {
         } catch (\PDOException) {
         }
 
-        $this->assertNotNull($first->id);
-        $this->assertNull($em->getActiveUnitOfWork()->tryGetById(IeiRow::class, $first->id));
-        $this->assertNull($em->find(IeiRow::class, $first->id));
+        // The first insert got ID 1 before the second one failed.
+        $this->assertNull($first->id);
+        $this->assertNull($em->getActiveUnitOfWork()->tryGetById(IeiRow::class, 1));
+        $this->assertNull($em->find(IeiRow::class, 1));
     }
 
     #[DataProvider('databaseProvider')]

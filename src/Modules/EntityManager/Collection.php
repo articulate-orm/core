@@ -117,6 +117,32 @@ class Collection implements ArrayAccess, Countable, IteratorAggregate {
         return $this;
     }
 
+    /**
+     * For a flush that may roll back after markClean(): the returned closure puts the pending
+     * changes back, keeping those made in between.
+     */
+    public function captureChanges(): \Closure
+    {
+        $isDirty = $this->isDirty;
+        $added = $this->addedItems;
+        $removed = $this->removedItems;
+
+        return function () use ($isDirty, $added, $removed): void {
+            // An item added before the flush and removed during it was never written.
+            foreach ($this->removedItems as $index => $item) {
+                $addedIndex = array_search($item, $added, true);
+                if ($addedIndex !== false) {
+                    array_splice($added, $addedIndex, 1);
+                    unset($this->removedItems[$index]);
+                }
+            }
+
+            $this->isDirty = $isDirty || $this->isDirty;
+            $this->addedItems = [...$added, ...$this->addedItems];
+            $this->removedItems = [...$removed, ...array_values($this->removedItems)];
+        };
+    }
+
     /** @return object[] Items added since last markClean() */
     public function getAddedItems(): array
     {

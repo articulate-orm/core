@@ -85,9 +85,12 @@ $user = $em->getRepository(User::class)->find($user->id);
    the one class that should bump/check a version column. If a *sibling*
    class (same table, different narrow entity) also writes a column inside
    that guard set, it must declare `#[VersionAware(['version'])]` to
-   acknowledge it — otherwise `vendor/bin/articulate validate` (run it in
-   CI) flags it as a gap. Never assign to a `#[Version]` property manually
-   — it's ORM-managed and throws `ManagedVersionColumnException` if you try.
+   acknowledge it — otherwise the `articulate:validate` command (run it in
+   CI) flags it as a gap. The package ships no executable: its commands are
+   Symfony Console classes in `Articulate\Commands`, which you register in
+   your own console application and run through that application's entry
+   script. Never assign to a `#[Version]` property manually — it's
+   ORM-managed and throws `ManagedVersionColumnException` if you try.
    Don't write the same row through two different `#[Version]`-checking
    classes in one flush — the second write self-conflicts.
 

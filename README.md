@@ -171,9 +171,13 @@ $auth->validate($loginUser->login, $loginUser->password);
 
 // persist() and remove() throw ReadOnlyEntityException:
 $em->persist($loginUser); // throws
+
+// So does flush() after a change:
+$loginUser->login = 'other';
+$em->flush(); // throws, nothing is written
 ```
 
-`ReadOnlyEntityException` is thrown at `persist()` and `remove()` — before any SQL is built.
+`ReadOnlyEntityException` is thrown at `persist()` and `remove()`, and at `flush()` when a read-only entity has changed columns or a changed owning-side many-to-many collection. No write SQL runs and `preUpdate` is not called for it. Unchanged read-only entities flush normally.
 
 ### Optimistic Locking
 

@@ -40,6 +40,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (also with the array hydrator) include those columns. A child's back-reference is the parent
   instance. A second-level cache pool filled by an earlier version holds rows without these columns
   until their TTL expires; clear it on upgrade.
+- **Fixed:** on PostgreSQL, a migration's `down()` restored a `nextval(...)` default as a quoted string. It
+  now restores the expression, and re-creates the sequence first when a dropped column is being
+  restored. The re-created sequence starts at 1 and is not owned by the column.
+- **Fixed:** `articulate:diff` reversed the statements within one table's `down()` as well as the table
+  order, so a multi-statement PostgreSQL rollback ran backwards.
 - **Fixed:** on PostgreSQL, a column default of `''`, one containing a single quote, or a multi-line one
   was read back with its cast or doubled quotes, so `articulate:diff` and `articulate:validate` reported
   drift forever and the generated `down()` restored the wrong default.

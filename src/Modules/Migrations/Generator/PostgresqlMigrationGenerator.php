@@ -82,7 +82,7 @@ class PostgresqlMigrationGenerator extends AbstractMigrationGenerator implements
         }
 
         // Rollback of ALTER TABLE: undo CREATEs (drop them) first, then the alter, then undo DELETEs (recreate)
-        $stmts = [];
+        $stmts = $this->generateSequenceRestores($compareResult);
         foreach ($compareResult->indexes as $index) {
             if ($index->operation === CompareResult::OPERATION_CREATE) {
                 $stmts[] = 'DROP INDEX "' . $index->name . '"';
@@ -260,9 +260,39 @@ class PostgresqlMigrationGenerator extends AbstractMigrationGenerator implements
         return $changes;
     }
 
-    private function formatDefaultValue(string $defaultValue): string
+    protected function formatDefaultValue(string $defaultValue): string
     {
-        return "'" . str_replace("'", "''", $defaultValue) . "'";
+        // The schema reader reports sequence defaults as nextval('name'): an expression, not a string
+        if ($this->sequenceName($defaultValue) !== null) {
+            return $defaultValue;
+        }
+
+        return parent::formatDefaultValue($defaultValue);
+    }
+
+    private function sequenceName(?string $defaultValue): ?string
+    {
+        return preg_match("/^nextval\('([^']+)'\)$/", $defaultValue ?? '', $matches) ? $matches[1] : null;
+    }
+
+    /**
+     * A SERIAL sequence is dropped together with its column, so restoring the column needs it back.
+     *
+     * @return string[]
+     */
+    private function generateSequenceRestores(TableCompareResult $compareResult): array
+    {
+        $stmts = [];
+        foreach ($compareResult->columns as $column) {
+            $sequence = $column->operation === CompareResult::OPERATION_DELETE
+                ? $this->sequenceName($column->columnData->defaultValue)
+                : null;
+            if ($sequence !== null) {
+                $stmts[] = 'CREATE SEQUENCE IF NOT EXISTS ' . $sequence;
+            }
+        }
+
+        return $stmts;
     }
 
     protected function generateAlterTableRollback(TableCompareResult $compareResult): string

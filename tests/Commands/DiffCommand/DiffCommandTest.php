@@ -479,4 +479,33 @@ PHP);
             chdir($oldCwd);
         }
     }
+
+    public function testDownKeepsStatementOrderWithinTable(): void
+    {
+        require_once __DIR__ . '/TestEntities/TestEntity.php';
+
+        $this->schemaComparator->method('compareAll')->willReturn([
+            new TableCompareResult('items', CompareResult::OPERATION_UPDATE, [
+                new ColumnCompareResult(
+                    'counter',
+                    CompareResult::OPERATION_DELETE,
+                    new PropertiesData(),
+                    new PropertiesData('int', false, "nextval('items_counter_seq')"),
+                ),
+            ]),
+        ]);
+        $connection = $this->createStub(Connection::class);
+        $connection->method('getDriverName')->willReturn(Connection::PGSQL);
+        $command = new DiffCommand(
+            $this->schemaComparator,
+            new MigrationsCommandGenerator($connection),
+            $this->migrationsPath,
+            [$this->entitiesPath],
+        );
+
+        (new CommandTester($command))->execute([]);
+
+        $down = strstr(file_get_contents($this->findMigrationFiles()[0]), 'function down');
+        $this->assertLessThan(strpos($down, 'ALTER TABLE'), strpos($down, 'CREATE SEQUENCE'));
+    }
 }

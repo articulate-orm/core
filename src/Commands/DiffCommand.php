@@ -42,20 +42,21 @@ class DiffCommand extends Command {
         foreach ($compareResults as $compareResult) {
             $allWarnings = array_merge($allWarnings, $compareResult->warnings);
             array_push($queries, ...$this->migrationsCommandGenerator->generate($compareResult));
-            array_push($rollbacks, ...$this->migrationsCommandGenerator->rollback($compareResult));
+            $rollbacks[] = $this->migrationsCommandGenerator->rollback($compareResult);
         }
         foreach ($allWarnings as $warning) {
             $io->warning($warning);
         }
         $queries = array_values(array_filter($queries));
-        $rollbacks = array_values(array_filter($rollbacks));
+        // Tables are undone in reverse order; statements of one table already come in execution order
+        $rollbacks = array_values(array_filter(array_merge(...array_reverse($rollbacks))));
         if (empty($queries)) {
             $io->success('Schema is already in sync.');
 
             return Command::SUCCESS;
         }
         $upScript = array_map(fn ($query) => '$this->addSql(' . $this->phpStringLiteral($query) . ');', $queries);
-        $downScript = array_map(fn ($query) => '$this->addSql(' . $this->phpStringLiteral($query) . ');', array_reverse($rollbacks));
+        $downScript = array_map(fn ($query) => '$this->addSql(' . $this->phpStringLiteral($query) . ');', $rollbacks);
         $this->migrationGenerator->generate(
             $this->migrationsNamespace ?: 'App\Migrations',
             'MigrationFrom' . time(),

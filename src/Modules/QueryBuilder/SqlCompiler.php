@@ -230,7 +230,7 @@ class SqlCompiler {
                 try {
                     $columns = $this->metadataRegistry
                         ->getMetadata($this->entityClass)
-                        ->getColumnNames();
+                        ->getSelectColumnNames();
                     if (!empty($columns)) {
                         return implode(', ', $this->qualifyColumns($columns, $qualifyWithFrom));
                     }

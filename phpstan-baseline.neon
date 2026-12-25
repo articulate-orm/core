@@ -781,12 +781,6 @@ parameters:
 			path: src/Modules/EntityManager/EntityManager.php
 
 		-
-			message: '#^Strict comparison using \!\=\= between string and null will always evaluate to true\.$#'
-			identifier: notIdentical.alwaysTrue
-			count: 1
-			path: src/Modules/EntityManager/EntityReadService.php
-
-		-
 			message: '#^Method Articulate\\Modules\\EntityManager\\EntityRefreshService\:\:updateEntityProperties\(\) has parameter \$data with no value type specified in iterable type array\.$#'
 			identifier: missingType.iterableValue
 			count: 1

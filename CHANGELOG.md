@@ -34,6 +34,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   later `flush()` throw.
 - **Fixed:** a `lazy: true` `ManyToOne` or owning `OneToOne` was `null` on entities loaded with
   `find()` and `findAll()`.
+- **Fixed:** relations of `QueryBuilder` results (including repository finders and one-to-many
+  children) were `null`, eager and lazy alike: the default column list had no foreign key columns.
+  Eager relations now load, which costs queries that did not run before, and default-select rows
+  (also with the array hydrator) include those columns. A child's back-reference is the parent
+  instance. A second-level cache pool filled by an earlier version holds rows without these columns
+  until their TTL expires; clear it on upgrade.
 - **Fixed:** on PostgreSQL, a migration's `down()` restored a `nextval(...)` default as a quoted string. It
   now restores the expression, and re-creates the sequence first when a dropped column is being
   restored. The re-created sequence starts at 1 and is not owned by the column.

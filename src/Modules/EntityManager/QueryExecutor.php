@@ -218,15 +218,16 @@ class QueryExecutor {
             $values[] = $this->normalizeForDatabase($newValue);
         }
 
-        if (empty($setParts)) {
-            return null; // No non-relation properties changed
-        }
-
         // Handle MorphTo relationships - add any morph columns that changed
         $this->addMorphToChanges($entity, $setParts, $values);
 
         // Handle ManyToOne and owning OneToOne relationships
         $this->addManyToOneChanges($entity, $setParts, $values);
+        $this->addClearedRelationChanges($metadata, $changes, $setParts);
+
+        if (empty($setParts)) {
+            return null;
+        }
 
         [$whereClause, $whereValues] = $this->buildWhereClause($entity);
 
@@ -503,6 +504,27 @@ class QueryExecutor {
         }
     }
 
+    /**
+     * The two methods above skip unset relations, so a relation changed to null is written here.
+     *
+     * @param array<string, mixed> $changes
+     * @param string[] $setParts
+     */
+    private function addClearedRelationChanges(EntityMetadata $metadata, array $changes, array &$setParts): void
+    {
+        foreach ($metadata->getColumnRelations() as $relation) {
+            $columns = $relation->isMorphTo()
+                ? [$relation->getMorphTypeColumnName(), $relation->getMorphIdColumnName()]
+                : [$relation->getColumnName()];
+
+            foreach ($columns as $column) {
+                if (array_key_exists($column, $changes) && $changes[$column] === null) {
+                    $setParts[] = "{$column} = NULL";
+                }
+            }
+        }
+    }
+
     private function addManyToOneColumns(object $entity, array &$columns, array &$placeholders, array &$values): void
     {
         $entityMetadata = $this->entityMetadataCache[$entity::class] ??= new EntityMetadata($entity::class);
@@ -598,6 +620,9 @@ class QueryExecutor {
      */
     private function normalizeForDatabase(mixed $value): mixed
     {
+        if ($value instanceof PendingReference) {
+            return $this->extractEntityId($value->entity);
+        }
         if ($value instanceof \BackedEnum) {
             return $value->value;
         }

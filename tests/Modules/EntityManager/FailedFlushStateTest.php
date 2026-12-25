@@ -34,8 +34,8 @@ class FfsPost {
     #[Property]
     public string $title = '';
 
+    /** @var Collection|array<int, FfsTag>|null */
     #[ManyToMany(targetEntity: FfsTag::class, mappingTable: new MappingTable(name: 'ffs_post_tags'))]
-    /** @var Collection|list<FfsTag>|null */
     public Collection|array|null $tags = null;
 
     #[ManyToMany(

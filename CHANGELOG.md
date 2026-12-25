@@ -40,6 +40,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (also with the array hydrator) include those columns. A child's back-reference is the parent
   instance. A second-level cache pool filled by an earlier version holds rows without these columns
   until their TTL expires; clear it on upgrade.
+- **Fixed:** on PostgreSQL, a column default of `''`, one containing a single quote, or a multi-line one
+  was read back with its cast or doubled quotes, so `articulate:diff` and `articulate:validate` reported
+  drift forever and the generated `down()` restored the wrong default.
 
 ## [2.1.0]
 

@@ -15,6 +15,7 @@ use Articulate\Schema\EntityMetadata;
 use Articulate\Utils\DateTimeTypeConverter;
 use Articulate\Utils\JsonTypeConverter;
 use Articulate\Utils\ReflectionCache;
+use Articulate\Utils\TableReferenceQuoter;
 use ReflectionProperty as NativeReflectionProperty;
 
 /**
@@ -61,7 +62,7 @@ class QueryExecutor {
     public function executeInsert(object $entity): mixed
     {
         $reflectionEntity = $this->getReflectionEntity($entity::class);
-        $tableName = $reflectionEntity->getTableName();
+        $tableName = $this->table($reflectionEntity->getTableName());
 
         // Get all entity properties (excluding relations)
         $properties = array_filter(
@@ -284,7 +285,7 @@ class QueryExecutor {
 
         $sql = sprintf(
             'UPDATE %s SET %s WHERE %s',
-            $tableName,
+            $this->table($tableName),
             implode(', ', $setParts),
             $whereClause
         );
@@ -298,7 +299,7 @@ class QueryExecutor {
     public function executeDelete(object $entity): void
     {
         $reflectionEntity = $this->getReflectionEntity($entity::class);
-        $tableName = $reflectionEntity->getTableName();
+        $tableName = $this->table($reflectionEntity->getTableName());
 
         // Prepare WHERE clause
         [$whereClause, $whereValues] = $this->buildWhereClause($entity);
@@ -404,6 +405,11 @@ class QueryExecutor {
             $primaryKeyProperty->setAccessible(true);
             $primaryKeyProperty->setValue($entity, $id);
         }
+    }
+
+    private function table(string $tableName): string
+    {
+        return TableReferenceQuoter::quote($tableName, $this->connection->getDriverName());
     }
 
     private function extractEntityId(object $entity): mixed
@@ -764,7 +770,7 @@ class QueryExecutor {
             }
             $this->executeMappingTableWrite(
                 $pivotTable,
-                "DELETE FROM {$pivotTable} WHERE " . implode(' AND ', $whereParts),
+                "DELETE FROM {$this->table($pivotTable)} WHERE " . implode(' AND ', $whereParts),
                 $whereValues
             );
         }
@@ -797,7 +803,7 @@ class QueryExecutor {
                 $pivotTable,
                 sprintf(
                     'INSERT INTO %s (%s) VALUES (%s)',
-                    $pivotTable,
+                    $this->table($pivotTable),
                     implode(', ', $columns),
                     implode(', ', array_fill(0, count($values), '?'))
                 ),
@@ -830,7 +836,7 @@ class QueryExecutor {
                 $pivotTable,
                 sprintf(
                     'UPDATE %s SET %s WHERE %s',
-                    $pivotTable,
+                    $this->table($pivotTable),
                     implode(', ', $setParts),
                     implode(' AND ', $whereParts)
                 ),
@@ -862,7 +868,7 @@ class QueryExecutor {
             }
             $this->executeMappingTableWrite(
                 $pivotTable,
-                "DELETE FROM {$pivotTable} WHERE " . implode(' AND ', $whereParts),
+                "DELETE FROM {$this->table($pivotTable)} WHERE " . implode(' AND ', $whereParts),
                 $whereValues
             );
         }
@@ -890,7 +896,7 @@ class QueryExecutor {
                 $pivotTable,
                 sprintf(
                     'INSERT INTO %s (%s) VALUES (%s)',
-                    $pivotTable,
+                    $this->table($pivotTable),
                     implode(', ', $columns),
                     implode(', ', array_fill(0, count($values), '?'))
                 ),
@@ -939,7 +945,7 @@ class QueryExecutor {
                     $relation->getTableName(),
                     sprintf(
                         'DELETE FROM %s WHERE %s = ? AND %s = ?',
-                        $relation->getTableName(),
+                        $this->table($relation->getTableName()),
                         $relation->getOwnerJoinColumn(),
                         $relation->getTypeColumn()
                     ),
@@ -951,7 +957,7 @@ class QueryExecutor {
 
             $this->executeMappingTableWrite(
                 $relation->getPivotTableName(),
-                sprintf('DELETE FROM %s WHERE %s = ?', $relation->getPivotTableName(), $relation->getForeignPivotKey()),
+                sprintf('DELETE FROM %s WHERE %s = ?', $this->table($relation->getPivotTableName()), $relation->getForeignPivotKey()),
                 [$ownerPkValues[0]]
             );
         }
